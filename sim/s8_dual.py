@@ -69,6 +69,32 @@ then get different player sets. So:
   `all`      every joined player with at least one realised game. The honest absolute number for
              a single projection, and the one to quote for "how well does this predict".
 
+AN INHERITED DEFECT IN THE OUTCOME MEASURE, FOUND BY THE PHASE-1 REVIEW
+----------------------------------------------------------------------
+`rank.realised_per_game` truncates passing yards to whole 25-yard units via
+`roundtrip.bucket25` and then pays the league's per-RAW-YARD weight on the truncated figure.
+All three leagues score `pass_yd = 0.04` per raw yard, and `leagues/espn_danger_zone.toml:95`
+already warns about this exact pair: "This league scores statId 3 (RAW passing yards, 0.04/yd);
+DDAFFL scores statId 8 (25-yard buckets, 1.0 each)." The outcome measure is paying the raw-yard
+price for the bucketed quantity.
+
+MEASURED, danger_zone 2024, players with 10+ games: quarterbacks are understated by 6.848 points
+a season on average (0.482 a game, max 10.00). Running backs, receivers and tight ends move by
+0.03 or less, because they barely throw. And `sim/arms.py` does NOT bucket -- it scores the
+projection with the raw weight -- so the projection side and the outcome side have been using
+two different rulebooks at quarterback, which shows up as a projection that looks 6.85 points too
+hot at QB in every arm, every season, in every number this project has published.
+
+`pass_yards="raw"` is therefore the DEFAULT here and the correction is applied as one named term
+on top of `rank.realised_per_game` rather than by rewriting the scoring loop -- there is still one
+scorer. `pass_yards="bucketed"` reproduces the inherited measure exactly, so S8's numbers can be
+compared with the standing bars, which are all on the bucketed one. Both are reported.
+
+NOT FIXED IN `rank.py`, deliberately: about forty committed gates pin values computed on the
+bucketed measure and every published number in S2 through S7 sits on it. Changing it is a
+project-wide re-baseline, not an S8 edit, and doing it quietly inside this session would silently
+invalidate the bars this session is measured against.
+
 WHAT IS DELIBERATELY NOT HERE. No adjudication, no floor, no p-value. This module measures; it
 does not decide. `sim/s7_phase2.py` owns the reference-set machinery and S8 imports it rather
 than growing a second copy.
@@ -80,7 +106,7 @@ import statistics
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import rank
+from . import rank, room
 
 POSITIONS: tuple[str, ...] = rank.SCOREABLE  # QB RB WR TE
 LEAGUES: tuple[str, ...] = rank.LEAGUES
@@ -95,6 +121,9 @@ POOLS: tuple[str, ...] = ("common", "own", "all")
 # reward a projection for players who did not play and punish one that correctly projected a
 # rookie who was never activated. Excluded from every points figure, counted in `dropped_no_game`.
 MIN_GAMES = 1
+
+# How passing yards are paid on the OUTCOME side. See the module docstring.
+PASS_YARD_MODES: tuple[str, ...] = ("raw", "bucketed")
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,18 +145,70 @@ class Realised:
         raise ValueError(f"unknown unit {unit!r}; expected one of {UNITS}")
 
 
-def realised_season(season: int, league_key: str) -> Realised:
-    """`rank.realised_per_game` in both units. The totals are per_game * games, not re-summed.
+def _pass_yard_correction(season: int, league_key: str) -> dict[str, float]:
+    """Per-player season points the bucketed outcome measure fails to pay. See the docstring.
 
-    Re-summing the weekly rows would be a second scoring path for the same quantity, and the
-    project has four shipped defects of exactly that shape. `rank.realised_per_game` already
-    pays return yards, return touchdowns and fumble-recovery touchdowns; multiplying its own
-    rate by its own game count cannot disagree with it.
+    `weight * (raw_yards - bucket25(raw_yards))`, summed over the player's regular-season rows.
+    One term, added on top of `rank.realised_per_game`, so `score_stat_line` remains the only
+    scorer in the path and this cannot disagree with it about anything else.
     """
+    import polars as pl
+
+    from .roundtrip import bucket25
+
+    config = rank.league(league_key)
+    frame = (
+        pl.read_parquet(rank.CACHE / "nflverse" / f"player_stats_{season}.parquet")
+        .filter(pl.col("season_type") == "REG")
+        .select(["player_id", "position", "passing_yards"])
+        .fill_null(0)
+    )
+    weights: dict[str, float] = {}
+    out: dict[str, float] = {}
+    for row in frame.iter_rows(named=True):
+        pos = room.canon_position(str(row.get("position") or ""))
+        if pos not in POSITIONS:
+            continue
+        weight = weights.get(pos)
+        if weight is None:
+            weight = float(dict(config.scoring_for(pos)).get("pass_yd", 0.0))
+            weights[pos] = weight
+        if not weight:
+            continue
+        yards = float(row.get("passing_yards") or 0.0)
+        gap = yards - bucket25(yards)
+        if gap:
+            pid = str(row["player_id"])
+            out[pid] = out.get(pid, 0.0) + weight * gap
+    return out
+
+
+def realised_season(
+    season: int, league_key: str, *, pass_yards: str = "raw",
+) -> Realised:
+    """`rank.realised_per_game` in both units, with the bucketing defect corrected by default.
+
+    The totals are per_game * games, not a second summation of the weekly rows: a second
+    summation would be a second scoring path for one quantity, which is the shape of four shipped
+    defects in this project. VERIFIED by the phase-1 review against an independently written
+    scorer over all 589 danger_zone 2024 players -- max absolute difference 5.68e-14.
+
+    *pass_yards* selects the rulebook on the outcome side. `raw` is correct and is the default;
+    `bucketed` reproduces the inherited measure every standing number in this project sits on.
+    """
+    if pass_yards not in PASS_YARD_MODES:
+        raise ValueError(f"unknown pass_yards {pass_yards!r}; expected one of {PASS_YARD_MODES}")
     real = rank.realised_per_game(season, league_key)
-    totals = {pid: value * real.games[pid] for pid, value in real.per_game.items()}
+    per_game = dict(real.per_game)
+    if pass_yards == "raw":
+        correction = _pass_yard_correction(season, league_key)
+        for pid, extra in correction.items():
+            games = real.games.get(pid, 0)
+            if pid in per_game and games:
+                per_game[pid] += extra / games
+    totals = {pid: value * real.games[pid] for pid, value in per_game.items()}
     return Realised(
-        season=season, league_key=league_key, per_game=dict(real.per_game), totals=totals,
+        season=season, league_key=league_key, per_game=per_game, totals=totals,
         games=dict(real.games), position=dict(real.position),
     )
 
@@ -163,6 +244,25 @@ def _metrics(pairs: list[tuple[float, float]]) -> tuple[float, float, float, flo
         statistics.mean(realised),
         _spearman(predicted, realised),
     )
+
+
+def check_points_scoreable(label: str, loaded: Any) -> None:
+    """An arm whose "points" are ordinals may not be scored on points. THE REVIEW FOUND THIS.
+
+    Phase 1 claimed ecr "returns an order and no points", so it needed no guard. `sim/arms.py:240`
+    actually sets `out.points = {pid: float(-i) for i, pid in enumerate(order)}` -- 647 populated
+    values of 0.0, -1.0, -2.0 and down. `points_error` scored them happily and returned MAE
+    346.70, which is exactly the plausible-looking meaningless number this module exists to
+    prevent, on the one arm the text said was safe because of a property it does not have.
+
+    The real marker is `ArmSeason.order`, which only a ranks-only loader sets.
+    """
+    if getattr(loaded, "order", None) is not None:
+        raise ValueError(
+            f"{label} is a RANKS-ONLY source: its `points` are negative ordinals, not points, "
+            "so a points error over them is meaningless (measured: MAE 346.70 for ecr 2024). "
+            "Score it on rank error only."
+        )
 
 
 def check_unit(predicted_unit: str, unit: str) -> None:
@@ -216,10 +316,12 @@ def points_error(
     grouping = position if position is not None else realised.position
     outcome = realised.on(unit)
 
-    eligible = [
-        pid for pid in predicted
-        if pid in outcome and realised.games.get(pid, 0) >= MIN_GAMES and pid in grouping
-    ]
+    # `pid in outcome` ALREADY IMPLIES games >= 1: `rank.realised_per_game` only emits a rate for
+    # players with a game. The review measured the extra `games >= MIN_GAMES` clause that used to
+    # sit here as unreachable -- zero players in the outcome dict fall below it -- and deleting it
+    # changed nothing, which made the gate named for it vacuous. The two real exclusions are
+    # stated instead: a player with no outcome, and a player the grouping does not place.
+    eligible = [pid for pid in predicted if pid in outcome and pid in grouping]
     if members is not None:
         eligible = [pid for pid in eligible if pid in members]
     if pool == "own":
@@ -275,6 +377,10 @@ def rank_error(
     the PERFECT board an error of 13.99 instead of 0, because VORP and points agree within a
     position and disagree across positions by exactly the replacement level.
     """
+    # ONE MAP ON BOTH SIDES. Phase 1 built the board on the arm's own position map and the
+    # outcome on nflverse's; the review measured the resulting inconsistency at +0.099 rwre for
+    # ffa danger_zone 2024, about a tenth of that league's arm-to-arm gap. Small, but it is a
+    # comparison of two different groupings and there is no reason to run it.
     grouping = position if position is not None else realised.position
     board = rank.vorp_order(predicted, grouping, league_key)
     outcome = rank.realised_vorp(
@@ -306,7 +412,7 @@ class DualScore:
     per_position_rwre: dict[str, float]
     pool_size: int
     n_ranked: int
-    dropped_no_game: int
+    unjoined: int  # in the prediction, not in the outcome. NOT "played zero games" -- see `dual`.
     notes: list[str] = field(default_factory=list)
 
 
@@ -334,16 +440,16 @@ def dual(
         position=position, members=members, league_key=league_key, top_n=top_n,
     )
     score = rank_error(predicted, realised, league_key, position=position)
-    grouping = position if position is not None else realised.position
-    dropped = sum(
-        1 for pid in predicted
-        if pid in grouping and realised.games.get(pid, 0) < MIN_GAMES
-    )
+    # WHAT THIS COUNTS, stated because the previous name lied about it. A player the prediction
+    # covers who has no realised season at all: he never played, or the join missed him. It is
+    # NOT "played zero games", which is unrepresentable -- `rank.realised_per_game` emits no rate
+    # for a player with no game, so such a player is absent rather than present with games == 0.
+    unjoined = sum(1 for pid in predicted if pid not in realised.per_game)
     return DualScore(
         label=label, season=realised.season, league_key=league_key, points=errors,
         rwre=score.rwre, spearman=score.spearman, top24_hit=score.top24_hit,
         per_position_rwre=dict(score.per_position), pool_size=score.pool_size,
-        n_ranked=score.n, dropped_no_game=dropped,
+        n_ranked=score.n, unjoined=unjoined,
     )
 
 
@@ -352,7 +458,7 @@ def dual(
 
 def expected_games(
     season: int, league_key: str, *, positions: tuple[str, ...] = POSITIONS,
-    startable_only: bool = True,
+    startable_only: bool = True, rank_by: str = "season_total",
 ) -> dict[str, float]:
     """Mean games played per position, over seasons STRICTLY BEFORE *season*. Walk-forward.
 
@@ -362,13 +468,20 @@ def expected_games(
     injury term and this is the permitted form.
 
     *startable_only* IS THE DIFFERENCE BETWEEN A USABLE DENOMINATOR AND A MEANINGLESS ONE, and
-    the first version of this function got it wrong. Averaged over everyone with a row, the 2024
-    estimate reads QB 7.94 games -- because the pool is full of third-string quarterbacks who
-    appeared twice. Dividing a starter's 300-point projection by 7.94 claims he will score 38 a
-    game. The pool is therefore each position's config-sized top N by realised per-game rate in
-    the PRIOR seasons, N from `rank.position_pool_sizes`, so the denominator describes the kind
-    of player a projection is actually about. No threshold is invented: N comes from the league
-    config and nothing else.
+    two versions of this function got it wrong before this one. Averaged over everyone with a row,
+    the 2024 estimate reads QB 7.94 games -- the pool is full of third-string quarterbacks who
+    appeared twice, and dividing a starter's 300-point projection by 7.94 claims 38 a game.
+
+    Selecting the config-sized top N by per-game RATE was the second attempt and the review
+    measured it as biased DOWNWARD: a rate admits small-sample players, so 2021's QB top-18 held
+    a one-game quarterback and 2023's held three at five games or fewer, and the estimate came in
+    12-19% below a games-based pool (2024 green_hope QB 13.61 by rate against 16.06 by games).
+    A projection divided by it would be overstated by the same 12-19%.
+
+    So the pool is the top N by realised SEASON TOTAL, which is the closest thing to "the kind of
+    player a projection is about" that does not select on the quantity being estimated. Selecting
+    on games directly would be circular. No threshold is invented: N comes from the league config
+    and nothing else, and `rank_by` exposes the other two for comparison.
 
     Returns an empty dict when no prior season is pinned, which is a refusal to substitute
     rather than a default of 17.
@@ -386,7 +499,18 @@ def expected_games(
                 if held == pos and real.games.get(pid, 0) >= MIN_GAMES
             ]
             if startable_only:
-                members.sort(key=lambda pid: (-real.per_game[pid], pid))
+                if rank_by == "season_total":
+                    members.sort(
+                        key=lambda pid: (-real.per_game[pid] * real.games[pid], pid)
+                    )
+                elif rank_by == "per_game":
+                    members.sort(key=lambda pid: (-real.per_game[pid], pid))
+                elif rank_by == "games":
+                    members.sort(key=lambda pid: (-real.games[pid], pid))
+                else:
+                    raise ValueError(
+                        f"unknown rank_by {rank_by!r}; expected season_total, per_game or games"
+                    )
                 members = members[: sizes.get(pos, len(members))]
             collected[pos].extend(real.games[pid] for pid in members)
     return {
@@ -448,8 +572,12 @@ def per_game_by_actual_games(
     Kept and named plainly because the first version of this module called this one "hindsight"
     and reported it as the ceiling. It is not: dividing turns a 200-point projection for a player
     who appeared twice into 100 points a game, so it INFLATES the error where prorating removes
-    it. Measured on 2024 green_hope FFA: prorating-style per-game reads 2.49 MAE and this reads
-    4.12. Reported only to keep the two operations distinguishable.
+    it. Measured on 2024 green_hope FFA: this reads 4.117 MAE, prorating then dividing by the
+    full slate reads 2.439, and prorating then dividing by games played reads 2.230. The 2.49 an
+    earlier version of this docstring quoted here was none of those -- it was `to_per_game`,
+    division by position-level expected games, which is a forecast and not a hindsight operation
+    at all. Reported only to keep the operations distinguishable, which is the whole job of this
+    docstring and which it previously failed at.
     """
     return {
         pid: total / realised.games[pid]
@@ -496,11 +624,18 @@ def wrong_unit_cost(season: int, league_key: str, predicted: dict[str, float]) -
     ).rwre
 
 
-def right_unit_cost(season: int, league_key: str, predicted: dict[str, float]) -> float:
-    """The same construction in the RIGHT unit, which must be exactly zero.
+def tautology_cost(season: int, league_key: str, predicted: dict[str, float]) -> float:
+    """THE TAUTOLOGY, named as one. Returns 0.000000 against ANY outcome, by construction.
 
-    Reported beside `wrong_unit_cost` so the pair is readable: without it, a `wrong_unit_cost`
-    of 38 could be a broken metric rather than a units gap.
+    It was called `right_unit_cost` and printed beside `wrong_unit_cost` as "both halves", which
+    the review correctly called misleading: the board here is the sorted outcome and
+    `rank._realised_order` sorts by the same key, so `board_rank == real_rank` identically. The
+    gate on it cannot fail -- it was one of 29 gates that could not go red.
+
+    It is kept, and kept public, because a demonstration that a check is empty is worth more than
+    its deletion: `sim/test_g_s8.py` now asserts the PROPERTY -- that this returns zero even when
+    the "outcome" is uniform random noise -- which is falsifiable and is the reason the perfect-
+    board check must never be used alone.
     """
     realised = realised_season(season, league_key)
     universe = {pid for pid in predicted if pid in realised.per_game}

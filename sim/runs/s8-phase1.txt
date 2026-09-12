@@ -1,145 +1,161 @@
 S8 PHASE 1 -- the dual harness
-leagues ('espn_green_hope', 'espn_danger_zone', 'sleeper_boyfun')
-units ('season_total', 'per_game')   pools ('common', 'own', 'all')
+leagues ('espn_green_hope', 'espn_danger_zone', 'sleeper_boyfun')   units ('season_total', 'per_game')   pools ('common', 'own', 'all')
+arms ('ffa', 'espn', 'sleeper', 'ecr'); points-scoreable ('ffa', 'espn', 'sleeper')
 ffa seasons (2019, 2020, 2021, 2022, 2023, 2024, 2025)
 espn seasons (2019, 2020, 2021, 2022, 2024, 2025)  (2023 refused: 129 non-zero of 1,128)
+outcome side: pass_yards='raw' by default. seed 20260912
 
 -- G1: the units invariant, and the tautology it replaces ------------------
-A perfect board in the RIGHT unit reads 0.000000 against any outcome and gates
-nothing. A perfect board in the WRONG unit -- ordered by raw per-game points, scored
-against the VORP outcome -- must cost something. Both are printed.
-  espn_green_hope    2019  wrong  47.7475   right 0.000000
-  espn_green_hope    2020  wrong  48.1100   right 0.000000
-  espn_green_hope    2021  wrong  48.0529   right 0.000000
-  espn_green_hope    2022  wrong  45.5470   right 0.000000
-  espn_green_hope    2023  wrong  48.7746   right 0.000000
-  espn_green_hope    2024  wrong  44.9762   right 0.000000
-  espn_green_hope    2025  wrong  48.8509   right 0.000000
-  espn_danger_zone   2019  wrong  35.0252   right 0.000000
-  espn_danger_zone   2020  wrong  36.1119   right 0.000000
-  espn_danger_zone   2021  wrong  34.2594   right 0.000000
-  espn_danger_zone   2022  wrong  29.0646   right 0.000000
-  espn_danger_zone   2023  wrong  34.8392   right 0.000000
-  espn_danger_zone   2024  wrong  29.7762   right 0.000000
-  espn_danger_zone   2025  wrong  35.3036   right 0.000000
-  sleeper_boyfun     2019  wrong  19.6973   right 0.000000
-  sleeper_boyfun     2020  wrong  21.7753   right 0.000000
-  sleeper_boyfun     2021  wrong  15.5263   right 0.000000
-  sleeper_boyfun     2022  wrong  19.4288   right 0.000000
-  sleeper_boyfun     2023  wrong  23.6333   right 0.000000
-  sleeper_boyfun     2024  wrong  20.0513   right 0.000000
-  sleeper_boyfun     2025  wrong  24.2005   right 0.000000
+A board sorted by the key the metric itself uses reads 0.000000 against ANY outcome,
+so the perfect-board check gates nothing. It is printed anyway, labelled, because
+showing a check is empty is worth more than deleting it. What must cost something is a
+right answer in the WRONG UNIT: ordered by raw per-game points, scored against VORP.
+  espn_green_hope    wrong-unit cost 46.0049 - 49.8141   tautology 0.000000 in all 7 seasons
+  espn_danger_zone   wrong-unit cost 31.5329 - 38.6394   tautology 0.000000 in all 7 seasons
+  sleeper_boyfun     wrong-unit cost 17.2504 - 26.0444   tautology 0.000000 in all 7 seasons
+  The gap is far larger in the 1-QB leagues than in the SUPERFLEX, which is the same
+  mechanism behind boyfun's ordering anomaly: SUPERFLEX starts twenty quarterbacks, so
+  VORP and raw points disagree far less there.
   G1 failures: 0
 
--- the shuffle floor contains no football ----------------------------------
-A function of pool_size and teams only. Synthetic ids, no players, no projections.
-  espn_green_hope    pool  128 teams   8  floor  52.899 sd 3.391
-  espn_danger_zone   pool  160 teams  10  floor  67.649 sd 3.808
-  sleeper_boyfun     pool  190 teams  10  floor  77.805 sd 4.893
-  Do not read these as difficulty. They would be identical if the problem were
-  ten times harder or ten times easier.
+-- the perfect-board check returns zero against uniform random noise -------
+Not a metaphor. The 'outcome' below is random numbers; the 'perfect board' is those
+numbers sorted. This is why the check cannot gate a unit, a projection, or anything.
+  espn_green_hope    rwre 0.000000000  spearman 1.000000
+  espn_danger_zone   rwre 0.000000000  spearman 1.000000
+  sleeper_boyfun     rwre 0.000000000  spearman 1.000000
 
--- position-level expected games, and why the pool matters -----------------
+-- the shuffle floor contains no football ----------------------------------
+  espn_green_hope    pool  128 teams   8  floor  52.899 sd 3.391   (synthetic ids, no players)
+  espn_danger_zone   pool  160 teams  10  floor  67.649 sd 3.808   (synthetic ids, no players)
+  sleeper_boyfun     pool  190 teams  10  floor  77.805 sd 4.893   (synthetic ids, no players)
+  Do not read these as difficulty. Identical if the problem were ten times harder.
+
+-- INHERITED DEFECT: the outcome measure truncates passing yards, the leagues do not 
+rank.realised_per_game pays the per-RAW-yard weight on bucket25-truncated yardage.
+leagues/espn_danger_zone.toml:95 already warns about this pair: statId 3 is RAW
+passing yards at 0.04/yd, statId 8 is 25-yard buckets at 1.0 each. All three leagues
+score statId 3. sim/arms.py does NOT truncate, so the two sides differ at QB.
+NOT fixed in rank.py: ~40 committed gates pin values on the bucketed measure and every
+published number in S2-S7 sits on it. That is a project re-baseline, not an S8 edit.
+  espn_green_hope    2022  understated pts/season: QB +6.846  RB +0.008  WR +0.019  TE +0.086
+  espn_green_hope    2024  understated pts/season: QB +6.848  RB +0.001  WR +0.032  TE +0.000
+  espn_danger_zone   2022  understated pts/season: QB +6.846  RB +0.008  WR +0.019  TE +0.086
+  espn_danger_zone   2024  understated pts/season: QB +6.848  RB +0.001  WR +0.032  TE +0.000
+  sleeper_boyfun     2022  understated pts/season: QB +6.846  RB +0.008  WR +0.019  TE +0.086
+  sleeper_boyfun     2024  understated pts/season: QB +6.848  RB +0.001  WR +0.032  TE +0.000
+  And what it moves. ESPN, top-40 pool, both measures:
+    espn_green_hope    bucketed  QB bias +28.660  QB mae  80.380
+    espn_green_hope    raw       QB bias +22.904  QB mae  79.743
+    espn_danger_zone   bucketed  QB bias +24.997  QB mae  67.156
+    espn_danger_zone   raw       QB bias +19.242  QB mae  66.650
+    sleeper_boyfun     bucketed  QB bias +26.106  QB mae  67.763
+    sleeper_boyfun     raw       QB bias +20.350  QB mae  67.175
+
+-- position-level expected games: three pool rules, and why the choice matters 
 G9: strictly prior seasons only. No player-level injury term -- audible#71 measured
 RB 2.58 games missed against WR 3.29 at ADP <= 100, the opposite of the folklore.
-  espn_green_hope    2022  startable QB 13.85 RB 12.78 WR 13.53 TE 12.99   |  everyone QB  7.97 RB  9.48 WR  9.80 TE  8.99
-  espn_green_hope    2025  startable QB 13.69 RB 13.34 WR 13.72 TE 13.47   |  everyone QB  8.04 RB  9.79 WR 10.11 TE  9.28
-  espn_danger_zone   2022  startable QB 13.83 RB 12.67 WR 13.53 TE 12.76   |  everyone QB  7.97 RB  9.48 WR  9.80 TE  8.99
-  espn_danger_zone   2025  startable QB 13.50 RB 13.19 WR 13.84 TE 13.43   |  everyone QB  8.04 RB  9.79 WR 10.11 TE  9.28
-  sleeper_boyfun     2022  startable QB 14.01 RB 12.59 WR 13.16 TE 12.60   |  everyone QB  7.97 RB  9.48 WR  9.80 TE  8.99
-  sleeper_boyfun     2025  startable QB 13.49 RB 13.11 WR 13.41 TE 13.21   |  everyone QB  8.04 RB  9.79 WR 10.11 TE  9.28
-  The 'everyone' column is what the first version of this function used and it is
-  unusable: dividing a starter's 300-point projection by QB 7.94 claims 38 a game.
+Selecting the config-sized pool by per-game RATE admits one-game players and came in
+12-19% low; by GAMES is circular; by SEASON TOTAL is the default.
+  espn_green_hope    2025 season_total QB 15.89 RB 14.85 WR 15.49 TE 15.07
+  espn_green_hope    2025 per_game     QB 13.69 RB 13.34 WR 13.72 TE 13.47
+  espn_green_hope    2025 games        QB 16.15 RB 15.91 WR 16.45 TE 15.90
+  espn_green_hope    2025 everyone     QB  8.04 RB  9.79 WR 10.11 TE  9.28   <- unusable, and what the first version used
+  espn_danger_zone   2025 season_total QB 15.53 RB 14.65 WR 15.31 TE 14.91
+  espn_danger_zone   2025 per_game     QB 13.50 RB 13.19 WR 13.84 TE 13.43
+  espn_danger_zone   2025 games        QB 15.64 RB 15.55 WR 16.28 TE 15.62
+  espn_danger_zone   2025 everyone     QB  8.04 RB  9.79 WR 10.11 TE  9.28   <- unusable, and what the first version used
+  sleeper_boyfun     2025 season_total QB 15.08 RB 14.52 WR 14.86 TE 14.69
+  sleeper_boyfun     2025 per_game     QB 13.49 RB 13.11 WR 13.41 TE 13.21
+  sleeper_boyfun     2025 games        QB 15.25 RB 15.47 WR 15.86 TE 15.47
+  sleeper_boyfun     2025 everyone     QB  8.04 RB  9.79 WR 10.11 TE  9.28   <- unusable, and what the first version used
 
--- the 50-80 band moves with the RULEBOOK, which s1 never stated -----------
-MAE is in points, and points are league-specific. The same ESPN projection against
-the same outcome, over the same top-40-per-position pool, scored under three
-different rulebooks. If the band were a property of the projection it would not move.
-  s1's quoted top-40-by-projection band: QB 60.3-74.6  RB 54.5-72.1  WR 55.4-80.3  TE 37.8-48.5
-  espn_green_hope    QB  72.8- 90.2  RB  41.8- 60.9  WR  36.3- 52.0  TE  24.6- 28.1   positions inside the band: 0/4
-  espn_danger_zone   QB  59.1- 74.9  RB  54.3- 72.1  WR  51.4- 79.0  TE  36.0- 43.7   positions inside the band: 4/4
-  sleeper_boyfun     QB  59.8- 75.7  RB  47.8- 67.1  WR  43.3- 65.8  TE  30.4- 35.9   positions inside the band: 2/4
-  A band quoted without its rulebook is not reproducible, and this is the
-  measurement that says so.
+-- the 50-80 band: which criterion, which rulebook, which pool -------------
+THREE THINGS WERE CONFLATED and the first version of this file conflated two of them.
+  criterion A: the 50-80 band itself, per position, on the MEAN over seasons
+  criterion B: s1's OBSERVED per-position ranges for its top-40 pool, which are
+               narrower than the band and are a different test:
+               QB 60.3-74.6  RB 54.5-72.1  WR 55.4-80.3  TE 37.8-48.5
+  s1's basis is FULL PPR and s1 SAYS SO at sim/runs/s1-sources.md:127-153.
+  espn_danger_zone is full PPR; green_hope is standard; boyfun is half-PPR.
+  espn_green_hope    means QB  79.7  RB  53.6  WR  43.0  TE  26.0   A(50-80) 2/4   B(s1 ranges) 0/4
+                     positions whose FULL RANGE sits inside s1's: 0/4 -- the first version quoted ranges as evidence for a mean test
+  espn_danger_zone   means QB  66.6  RB  63.7  WR  62.8  TE  39.7   A(50-80) 3/4   B(s1 ranges) 4/4
+                     positions whose FULL RANGE sits inside s1's: 1/4 -- the first version quoted ranges as evidence for a mean test
+  sleeper_boyfun     means QB  67.2  RB  58.5  WR  52.4  TE  32.8   A(50-80) 3/4   B(s1 ranges) 2/4
+                     positions whose FULL RANGE sits inside s1's: 1/4 -- the first version quoted ranges as evidence for a mean test
+  AND POOL SIZE MOVES IT AS FAR AS THE RULEBOOK DOES. Rulebook held, top_n swept,
+  count of positions inside s1's ranges:
+    espn_green_hope    top10 1/4  top20 1/4  top30 1/4  top40 0/4  top60 1/4  top80 1/4  top120 1/4
+    espn_danger_zone   top10 2/4  top20 3/4  top30 4/4  top40 4/4  top60 2/4  top80 1/4  top120 0/4
+    sleeper_boyfun     top10 2/4  top20 2/4  top30 2/4  top40 2/4  top60 0/4  top80 0/4  top120 0/4
+  So the band needs BOTH its rulebook and its pool to be quoted. The rulebook claim
+  survives directionally -- green_hope never exceeds 1 of 4 at any pool size -- but
+  'reproduces exactly once the rulebook is supplied' over-attributes to one factor.
 
 -- audible#83 reproduced: attrition is the largest component of projection error 
-Each season total scaled DOWN by games_played / full_slate, which is the operation
-s1-sources.md:740 ran. It uses the outcome, so it is a CEILING and never a score.
-  s1 quoted, its own pool: 2019 53.8->33.8  2021 61.6->34.0  2022 58.0->33.7
-                           2025 63.4->34.5, bias +25.4 -> -6.8
-  espn_green_hope
-    2019  n  160  MAE  48.25 ->  34.16   bias  +18.16 ->  -11.14
-    2020  n  160  MAE  49.43 ->  33.52   bias  +14.01 ->  -20.68
-    2021  n  160  MAE  51.59 ->  33.42   bias  +24.01 ->  -10.61
-    2022  n  160  MAE  52.07 ->  33.54   bias  +24.16 ->  -11.69
-    2024  n  160  MAE  50.83 ->  40.05   bias  +11.48 ->  -23.42
-    2025  n  160  MAE  52.20 ->  33.46   bias  +31.86 ->   -4.01
-  espn_danger_zone
-    2019  n  160  MAE  54.16 ->  37.31   bias  +21.61 ->  -11.07
-    2020  n  160  MAE  57.25 ->  38.17   bias  +20.73 ->  -23.17
-    2021  n  160  MAE  60.31 ->  39.19   bias  +29.08 ->  -12.99
-    2022  n  160  MAE  57.86 ->  37.52   bias  +26.49 ->  -14.32
-    2024  n  160  MAE  57.04 ->  44.43   bias  +13.97 ->  -24.74
-    2025  n  160  MAE  63.51 ->  37.84   bias  +39.90 ->   -2.83
-  sleeper_boyfun
-    2019  n  160  MAE  49.30 ->  34.47   bias  +19.47 ->  -10.14
-    2020  n  160  MAE  51.95 ->  34.18   bias  +17.61 ->  -20.87
-    2021  n  160  MAE  53.79 ->  35.23   bias  +26.69 ->  -11.60
-    2022  n  160  MAE  53.00 ->  34.31   bias  +23.58 ->  -13.26
-    2024  n  160  MAE  52.33 ->  40.72   bias  +13.06 ->  -22.89
-    2025  n  160  MAE  56.88 ->  34.37   bias  +35.51 ->   -2.73
+Each season total scaled DOWN by games_played / full_slate. It uses the outcome, so it
+is a CEILING and never a score. The handoff quotes 53-63 -> 34-43; that matches
+DANGER_ZONE below, and the first version of this file printed green_hope's numbers
+under a danger_zone label.
+  espn_green_hope    MAE 47.85-52.01 -> 33.48-40.70   bias +10.00..+30.52 -> -24.98.. -5.43
+  espn_danger_zone   MAE 53.82-63.23 -> 37.40-45.13   bias +12.49..+38.55 -> -26.30.. -4.25
+  sleeper_boyfun     MAE 48.92-56.56 -> 34.52-41.41   bias +11.57..+34.16 -> -24.45.. -4.15
 
--- the source comparison, under BOTH metrics, on ONE pool ------------------
-seasons every points-scoreable arm covers: [2021, 2022, 2024, 2025]
-ecr is RANKS ONLY -- arms.load returns an order and no points -- so it cannot be
-scored on points at all. That is a property of the source, reported not worked around.
-pool = 'common': the players EVERY arm projects, so no arm is scored on its own
-choice of coverage. season_total unit, position map from each arm itself.
+-- ecr cannot be scored on points, and the refusal is demonstrated ---------
+The first version of this file asserted ecr 'returns an order and no points'. It does
+not: sim/arms.py:240 sets points to negative ordinals, and points_error scored them
+without complaint. Measured MAE for ecr 2024 danger_zone before the guard: 346.70.
+  espn_green_hope    refused for points (would have read MAE  250.18)   rank error  35.11, which IS meaningful
+  espn_danger_zone   refused for points (would have read MAE  278.78)   rank error  35.16, which IS meaningful
+  sleeper_boyfun     refused for points (would have read MAE  260.93)   rank error  43.05, which IS meaningful
+
+-- the source comparison, both metrics, one pool, WITH A TEST --------------
+seasons every points-scoreable arm covers: [2021, 2022, 2024, 2025]  (n = 4)
+pool = 'common': the players EVERY arm projects. Measured identical across arms in
+all 12 league-seasons. One position map (nflverse) on both sides of both metrics.
+AN ARGMIN OVER FOUR SEASON MEANS IS NOT A RESULT, so each verdict carries a paired t
+on the per-season differences (df 3, |t| > 3.182 for two-sided 5%) and a
+season-clustered bootstrap over 20000 draws.
   == espn_green_hope
-     2021  n_common  431  ffa mae  37.36 rwre  24.78  espn mae  34.41 rwre  24.40  sleeper mae  40.01 rwre  24.22
-     2022  n_common  453  ffa mae  32.97 rwre  22.86  espn mae  32.51 rwre  22.89  sleeper mae  30.33 rwre  17.41
-     2024  n_common  430  ffa mae  35.42 rwre  24.32  espn mae  34.24 rwre  25.57  sleeper mae  31.50 rwre  23.77
-     2025  n_common  419  ffa mae  36.99 rwre  21.56  espn mae  37.31 rwre  19.89  sleeper mae  36.00 rwre  23.65
-     mean over those seasons:
-       ffa       MAE  35.69   RWRE  23.38   QB  63.5  RB  38.6  WR  32.4  TE  19.9
-       espn      MAE  34.62   RWRE  23.19   QB  61.8  RB  38.0  WR  31.3  TE  18.9
-       sleeper   MAE  34.46   RWRE  22.26   QB  59.5  RB  38.2  WR  31.8  TE  18.9
-       best on points: sleeper   best on rank: sleeper   -> AGREE
+     ffa       MAE  35.60   RWRE  23.48
+     espn      MAE  34.59   RWRE  23.25
+     sleeper   MAE  34.33   RWRE  22.24
+     points best sleeper   over espn      by 0.261  t  -0.14  not distinguishable
+            P(best) ffa 0.000  espn 0.371  sleeper 0.629
+     rank   best sleeper   over espn      by 1.006  t  -0.54  not distinguishable
+            P(best) ffa 0.014  espn 0.251  sleeper 0.735
+     VERDICT: the two metrics name the same arms, but at least one ordering is NOT distinguishable at n = 4, so this league supports no agree/disagree claim.
   == espn_danger_zone
-     2021  n_common  431  ffa mae  44.59 rwre  36.86  espn mae  43.99 rwre  30.35  sleeper mae  51.50 rwre  28.13
-     2022  n_common  453  ffa mae  39.42 rwre  35.55  espn mae  40.09 rwre  26.89  sleeper mae  38.92 rwre  27.64
-     2024  n_common  430  ffa mae  43.66 rwre  29.50  espn mae  42.24 rwre  29.81  sleeper mae  38.02 rwre  24.07
-     2025  n_common  419  ffa mae  45.59 rwre  26.41  espn mae  46.46 rwre  25.03  sleeper mae  44.76 rwre  28.48
-     mean over those seasons:
-       ffa       MAE  43.31   RWRE  32.08   QB  53.2  RB  43.7  WR  46.5  TE  30.4
-       espn      MAE  43.19   RWRE  28.02   QB  51.9  RB  45.6  WR  45.9  TE  29.6
-       sleeper   MAE  43.30   RWRE  27.08   QB  50.0  RB  45.9  WR  47.2  TE  29.1
-       best on points: espn   best on rank: sleeper   -> DISAGREE
+     ffa       MAE  43.24   RWRE  31.99
+     espn      MAE  43.19   RWRE  28.12
+     sleeper   MAE  43.19   RWRE  27.30
+     points best sleeper   over espn      by 0.002  t  -0.00  not distinguishable
+            P(best) ffa 0.217  espn 0.216  sleeper 0.567
+     rank   best sleeper   over espn      by 0.815  t  -0.43  not distinguishable
+            P(best) ffa 0.000  espn 0.318  sleeper 0.682
+     VERDICT: the two metrics name the same arms, but at least one ordering is NOT distinguishable at n = 4, so this league supports no agree/disagree claim.
   == sleeper_boyfun
-     2021  n_common  431  ffa mae  38.04 rwre  30.55  espn mae  38.61 rwre  30.83  sleeper mae  48.23 rwre  28.24
-     2022  n_common  453  ffa mae  33.50 rwre  29.87  espn mae  35.72 rwre  29.44  sleeper mae  36.43 rwre  18.37
-     2024  n_common  430  ffa mae  38.77 rwre  37.53  espn mae  37.50 rwre  37.88  sleeper mae  35.23 rwre  30.67
-     2025  n_common  419  ffa mae  40.61 rwre  34.06  espn mae  41.38 rwre  31.12  sleeper mae  41.07 rwre  32.57
-     mean over those seasons:
-       ffa       MAE  37.73   RWRE  33.00   QB  53.4  RB  40.6  WR  37.9  TE  23.8
-       espn      MAE  38.30   RWRE  32.32   QB  52.4  RB  41.8  WR  38.6  TE  24.2
-       sleeper   MAE  40.24   RWRE  27.46   QB  50.6  RB  43.1  WR  42.9  TE  25.5
-       best on points: ffa   best on rank: sleeper   -> DISAGREE
+     ffa       MAE  37.66   RWRE  33.34
+     espn      MAE  38.29   RWRE  32.43
+     sleeper   MAE  40.12   RWRE  27.64
+     points best ffa       over espn      by 0.638  t  -0.89  not distinguishable
+            P(best) ffa 0.763  espn 0.090  sleeper 0.147
+     rank   best sleeper   over espn      by 4.793  t  -1.74  not distinguishable
+            P(best) ffa 0.000  espn 0.022  sleeper 0.978
+     VERDICT: the two metrics name different arms, but at least one ordering is NOT distinguishable at n = 4, so this league supports no agree/disagree claim.
 
--- the incumbent bars, under BOTH metrics ----------------------------------
-The bar is the ESPN arm, VORP-ordered, scored against realised VORP, symmetric
-indexing, averaged over the six seasons that arm covers. sim/runs/s6_bar.py is the
-committed script; 22.43 / 28.10 / 32.63 is what it prints. Reproduced here, with the
-points error the same board has never been reported with.
-  espn_green_hope    RWRE  22.43 (quoted 22.43, delta -0.00)   MAE  49.54
-       per position  QB mae  86.2 rwre  4.53  RB mae  53.4 rwre  8.33  WR mae  42.5 rwre 10.73  TE mae  27.6 rwre  5.56
-  espn_danger_zone   RWRE  28.10 (quoted 28.10, delta +0.00)   MAE  59.11
-       per position  QB mae  72.6 rwre  5.54  RB mae  61.1 rwre  9.23  WR mae  60.7 rwre 11.41  TE mae  42.4 rwre  6.49
-  sleeper_boyfun     RWRE  32.63 (quoted 32.63, delta +0.00)   MAE  51.71
-       per position  QB mae  72.4 rwre  6.08  RB mae  55.4 rwre  9.23  WR mae  49.4 rwre 14.96  TE mae  34.5 rwre  6.93
-  NOTE the RWRE here will not equal s6_bar exactly: that script passes no position
-  map and therefore no position_pool, so it scores the pooled board only. This one
-  reports per position as G10 requires, which changes nothing about the pooled
-  number but means the two calls are not identical. The delta is printed.
+-- the incumbent bars, under both metrics, checked against s6_bar itself ---
+The bar is the ESPN arm, VORP-ordered, scored against realised VORP, symmetric,
+averaged over the six seasons that arm covers. Reproduced against s6_bar's OWN call
+rather than against a hard-coded 2dp constant -- the first version printed a rounding
+statement and called it a reproduction check, and also claimed the two calls could not
+agree exactly. They agree to every digit.
+  espn_green_hope    s6_bar 22.4254640155   s8 22.4254640155   difference 0.00e+00
+                     the same board's points error, never before reported: MAE  49.54
+  espn_danger_zone   s6_bar 28.1028088918   s8 28.1028088918   difference 0.00e+00
+                     the same board's points error, never before reported: MAE  59.11
+  sleeper_boyfun     s6_bar 32.6301118880   s8 32.6301118880   difference 0.00e+00
+                     the same board's points error, never before reported: MAE  51.71
 
 G1 held everywhere.
