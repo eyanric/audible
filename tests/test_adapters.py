@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from audible.adapters.cache import JsonCache
 from audible.adapters.sleeper import SleeperAdapter
 from audible.config import LeagueConfig
 
@@ -17,7 +18,7 @@ def _classify(catalog: dict[str, dict[str, Any]], pid: str, cfg: LeagueConfig):
 
 
 def test_verify_structure_catches_roster_drift(
-    monkeypatch: pytest.MonkeyPatch, sleeper_config: LeagueConfig
+    monkeypatch: pytest.MonkeyPatch, sleeper_config: LeagueConfig, tmp_path: Path
 ) -> None:
     """The Phase-0 capture carried 15 starters (DEF plus a full DL/LB/DB/IDP_FLEX stack); the
     live league is now 12 -- a single IDP_FLEX, and DEF back after a spell without it.
@@ -31,7 +32,7 @@ def test_verify_structure_catches_roster_drift(
     captured = json.loads((FIXTURES / "sleeper_league.json").read_text(encoding="utf-8"))
     monkeypatch.setattr(SleeperAdapter, "get_league", lambda self, league_id: captured)
 
-    with SleeperAdapter() as adapter:
+    with SleeperAdapter(cache=JsonCache(tmp_path)) as adapter:
         drift = {slot: (cfg_n, live_n) for slot, cfg_n, live_n in adapter.verify_structure(
             sleeper_config
         )}
@@ -46,7 +47,7 @@ def test_verify_structure_catches_roster_drift(
 
 
 def test_verify_structure_is_quiet_when_faithful(
-    monkeypatch: pytest.MonkeyPatch, sleeper_config: LeagueConfig
+    monkeypatch: pytest.MonkeyPatch, sleeper_config: LeagueConfig, tmp_path: Path
 ) -> None:
     live = {
         # Rounds are the roster spots that get drafted: starters + bench. Derived from
@@ -56,24 +57,30 @@ def test_verify_structure_is_quiet_when_faithful(
         "settings": {"num_teams": sleeper_config.num_teams},
     }
     monkeypatch.setattr(SleeperAdapter, "get_league", lambda self, league_id: live)
-    with SleeperAdapter() as adapter:
+    with SleeperAdapter(cache=JsonCache(tmp_path)) as adapter:
         assert adapter.verify_structure(sleeper_config) == []
 
 
 # --- live pick poll: edge-cache bypass ------------------------------------------------------
 
 
-def _picks_adapter(handler) -> SleeperAdapter:
-    """Adapter whose HTTP client is backed by a mock transport (no network)."""
+def _picks_adapter(handler, tmp_path: Path) -> SleeperAdapter:
+    """Adapter whose HTTP client is backed by a mock transport (no network).
+
+    *tmp_path* has no default, deliberately. Constructing the adapter with no cache falls
+    through to the LIVE cockpit cache, so a caller who forgot it would read and write the
+    directory the draft-day cockpit serves from. A default here would let the next caller
+    forget it silently. Five sites in this file did exactly that until 2026-09-12.
+    """
     import httpx
 
-    adapter = SleeperAdapter()
+    adapter = SleeperAdapter(cache=JsonCache(tmp_path))
     adapter.close()
     adapter._client = httpx.Client(transport=httpx.MockTransport(handler))
     return adapter
 
 
-def test_pick_poll_bypasses_the_edge_cache() -> None:
+def test_pick_poll_bypasses_the_edge_cache(tmp_path: Path) -> None:
     """Cloudflare serves /picks with s-maxage=30; a plain GET measured 57s stale against a
     60s pick timer. Every poll must carry a unique param so it cannot be answered from cache.
     """
@@ -86,7 +93,7 @@ def test_pick_poll_bypasses_the_edge_cache() -> None:
         return httpx.Response(200, json=[{"pick_no": 1, "player_id": "x"}],
                               headers={"etag": 'W/"abc"'})
 
-    with _picks_adapter(handler) as adapter:
+    with _picks_adapter(handler, tmp_path) as adapter:
         adapter.get_draft_picks("d1")
         adapter.get_draft_picks("d1")
 
@@ -96,7 +103,7 @@ def test_pick_poll_bypasses_the_edge_cache() -> None:
     assert busters[0] != busters[1], "the param must differ per poll or the edge caches it"
 
 
-def test_pick_poll_sends_etag_and_reuses_last_body_on_304() -> None:
+def test_pick_poll_sends_etag_and_reuses_last_body_on_304(tmp_path: Path) -> None:
     """Once an ETag is known, origin answers 304 with an empty body -- the cheap common case.
     A 304 must yield the last-known picks, never an empty board.
     """
@@ -112,7 +119,7 @@ def test_pick_poll_sends_etag_and_reuses_last_body_on_304() -> None:
         return httpx.Response(200, json=[{"pick_no": 1, "player_id": "x"}],
                               headers={"etag": 'W/"abc"'})
 
-    with _picks_adapter(handler) as adapter:
+    with _picks_adapter(handler, tmp_path) as adapter:
         first = adapter.get_draft_picks("d1")
         second = adapter.get_draft_picks("d1")
 
@@ -120,7 +127,7 @@ def test_pick_poll_sends_etag_and_reuses_last_body_on_304() -> None:
     assert first == second == [{"pick_no": 1, "player_id": "x"}]
 
 
-def test_pick_poll_keeps_etags_per_draft() -> None:
+def test_pick_poll_keeps_etags_per_draft(tmp_path: Path) -> None:
     """A rehearsal draft and the real one must not share conditional state."""
     import httpx
 
@@ -128,7 +135,7 @@ def test_pick_poll_keeps_etags_per_draft() -> None:
         assert request.headers.get("if-none-match") is None
         return httpx.Response(200, json=[], headers={"etag": f'W/"{request.url.path}"'})
 
-    with _picks_adapter(handler) as adapter:
+    with _picks_adapter(handler, tmp_path) as adapter:
         adapter.get_draft_picks("d1")
         adapter.get_draft_picks("d2")  # different draft -> must not send d1's ETag
         assert adapter._picks_etag["d1"] != adapter._picks_etag["d2"]
@@ -170,7 +177,7 @@ def test_player_outside_league_positions_is_dropped(
 
 
 def test_verify_structure_catches_team_count_drift(
-    monkeypatch: pytest.MonkeyPatch, sleeper_config: LeagueConfig
+    monkeypatch: pytest.MonkeyPatch, sleeper_config: LeagueConfig, tmp_path: Path
 ) -> None:
     """Replacement level is derived from the team count, so it is a value-engine input and
     nothing was comparing it."""
@@ -180,7 +187,7 @@ def test_verify_structure_catches_team_count_drift(
         "settings": {"num_teams": 12},
     }
     monkeypatch.setattr(SleeperAdapter, "get_league", lambda self, league_id: live)
-    with SleeperAdapter() as adapter:
+    with SleeperAdapter(cache=JsonCache(tmp_path)) as adapter:
         drift = {name: (c, live_n) for name, c, live_n in adapter.verify_structure(
             sleeper_config
         )}
@@ -188,7 +195,7 @@ def test_verify_structure_catches_team_count_drift(
 
 
 def test_round_count_comes_from_the_roster_not_the_keeper_artifact(
-    monkeypatch: pytest.MonkeyPatch, sleeper_config: LeagueConfig
+    monkeypatch: pytest.MonkeyPatch, sleeper_config: LeagueConfig, tmp_path: Path
 ) -> None:
     """``settings.draft_rounds`` is a KEEPER artifact and reading it would be worse than not
     checking at all.
@@ -204,7 +211,7 @@ def test_round_count_comes_from_the_roster_not_the_keeper_artifact(
         "settings": {"num_teams": sleeper_config.num_teams, "draft_rounds": 3},
     }
     monkeypatch.setattr(SleeperAdapter, "get_league", lambda self, league_id: live)
-    with SleeperAdapter() as adapter:
+    with SleeperAdapter(cache=JsonCache(tmp_path)) as adapter:
         drift = {name: (c, live_n) for name, c, live_n in adapter.verify_structure(
             sleeper_config
         )}
