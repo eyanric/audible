@@ -1,0 +1,264 @@
+S8 PHASE 2 -- audible's own projection
+target: realised per-game production. leagues ('espn_green_hope', 'espn_danger_zone', 'sleeper_boyfun')
+outcome side pass_yards='raw' (the corrected measure). window (2019, 2020, 2021, 2022, 2023, 2024, 2025)
+
+-- G9 and the hard stop: what the model is allowed to read -----------------
+13 features, every offset <= -1, asserted in code:
+  prior_ppg       offset -1 (league-scored)
+      last season's realised per-game production under THIS league's rulebook. The single strongest predictor of next season and the thing a consensus projection anchors on.
+  prior_ppg_2     offset -2 (league-scored)
+      the season before that. Two observations separate a level from a spike, and a consensus projection that anchors on one year cannot.
+  ff_opp_exp      offset -1
+      expected fantasy points per TEAM game from ff_opportunity: volume and situation with the conversion stripped out. THE LUCK/SKILL SPLIT, and the reason to expect this to beat prior points -- touchdowns regress and opportunity persists.
+  ff_opp_diff     offset -1
+      points OVER expectation per appearance. The luck half. A negative coefficient would say the model has learned to discount it, which is the hypothesis.
+  snap_share      offset -1
+      mean weekly offensive snap share. Playing time leads the box score.
+  target_share    offset -1
+      mean weekly share of team targets.
+  ay_share        offset -1
+      mean weekly share of team air yards. Separates a boom receiver from a possession receiver at equal target share.
+  route_share     offset -1
+      share of the team's charted PASS plays the player was on the field for. Not routes run -- no pinned file has that. See signals.route_share and the 2023 schema break.
+  depth_slot      offset -1
+      the team's own declared depth position. A role statement.
+  draft_capital   offset -1
+      draft round, negated so it increases with capital. Where the market with the most information placed him before anyone priced his fantasy role.
+  contract        offset -1
+      average annual value as a share of the cap. What the team paid.
+  age             offset -1
+      age at the season opener, negated. The aging curve.
+  experience      offset -1
+      seasons since the draft. Vintage, done as arithmetic.
+forbidden input modules, asserted absent: ['sim.adp_join', 'sim.arms', 'sim.boards', 'sim.ffa', 'sim.ffc', 'sim.markets', 'sim.mfl', 'sim.projection']
+fittable seasons (2020, 2021, 2022, 2023, 2024, 2025)
+predictable seasons (2022, 2023, 2024, 2025)  (a target needs its own outcome, a season-1, and two prior fittable seasons)
+penalty grid (0.1, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0, 1000000.0)  -- the top end shrinks every coefficient to nothing,
+which is 'use no features', the ridge analogue of the lambda-0.0 audible#92 settled.
+prior-season game floor 4 on the input, 4 on the target.
+NOT a feature: prior_games. The handoff forbids a player-level injury term, so the
+model cannot tell 90% of snaps in three games from 90% in seventeen. Stated as a cost.
+
+-- feature coverage, espn_green_hope ---------------------------------------
+  2022  pool  500  null birthdate   0  below 95%: prior_ppg_2 71%  ff_opp_exp 91%  ff_opp_diff 91%  draft_capital 73%
+  2023  pool  486  null birthdate   0  below 95%: prior_ppg_2 74%  ff_opp_exp 93%  ff_opp_diff 93%  draft_capital 76%
+  2024  pool  467  null birthdate   1  below 95%: prior_ppg_2 73%  ff_opp_exp 93%  ff_opp_diff 93%  draft_capital 78%
+  2025  pool  478  null birthdate   0  below 95%: prior_ppg_2 74%  ff_opp_exp 90%  ff_opp_diff 90%  draft_capital 77%
+  G12: age comes from ff_playerids, which carries ZERO Unix-epoch birthdates -- the
+  sentinel audible#92 found is a defect in the FFA weekly export, not in this source,
+  which has 1,215 honest nulls of 12,492 instead. Avoided rather than corrected.
+  G13: route_share is signals.route_share, which filters on non-empty rather than
+  non-null, the only filter that means the same thing either side of the 2023 break.
+
+-- the fitted models, espn_green_hope --------------------------------------
+  target 2022  fit on (2020, 2021)
+    QB  n   72  penalty      30  eff_params  6.29/13  intercept 17.526
+      prior_ppg +1.749  ff_opp_exp +1.617  ff_opp_diff +1.435  route_share +0.820  prior_ppg_2 +0.663  depth_slot +0.642  snap_share +0.503  target_share -0.424
+    RB  n  186  penalty       3  eff_params 11.93/13  intercept  6.470
+      prior_ppg +2.285  prior_ppg_2 +0.909  age +0.619  draft_capital +0.491  ff_opp_exp +0.435  snap_share +0.325  ff_opp_diff +0.288  ay_share -0.206
+    WR  n  284  penalty      30  eff_params  8.59/13  intercept  5.362
+      prior_ppg +0.935  ff_opp_exp +0.537  target_share +0.536  contract +0.502  experience -0.500  depth_slot +0.375  ff_opp_diff +0.289  ay_share -0.176
+    TE  n  153  penalty      30  eff_params  7.54/13  intercept  3.615
+      ff_opp_exp +0.697  prior_ppg +0.599  contract +0.432  experience -0.394  ay_share +0.369  depth_slot -0.219  prior_ppg_2 +0.188  ff_opp_diff +0.107
+  target 2023  fit on (2020, 2021, 2022)
+    QB  n  113  penalty      30  eff_params  7.29/13  intercept 17.352
+      prior_ppg +2.057  ff_opp_exp +1.793  ff_opp_diff +1.161  depth_slot +0.499  target_share -0.472  age +0.416  route_share +0.348  snap_share +0.289
+    RB  n  281  penalty      10  eff_params 11.14/13  intercept  6.263
+      prior_ppg +1.834  snap_share +0.735  age +0.696  prior_ppg_2 +0.674  ff_opp_exp +0.651  route_share -0.578  ff_opp_diff +0.444  draft_capital +0.396
+    WR  n  430  penalty      30  eff_params  9.53/13  intercept  5.173
+      prior_ppg +0.911  ff_opp_exp +0.721  target_share +0.530  contract +0.421  experience -0.323  age +0.298  ff_opp_diff +0.259  prior_ppg_2 +0.225
+    TE  n  232  penalty      30  eff_params  8.53/13  intercept  3.464
+      prior_ppg +0.755  ff_opp_exp +0.660  experience -0.387  prior_ppg_2 +0.312  contract +0.273  depth_slot -0.251  age -0.214  ay_share +0.202
+  target 2024  fit on (2020, 2021, 2022, 2023)
+    QB  n  154  penalty      30  eff_params  8.22/13  intercept 16.808
+      prior_ppg +2.102  ff_opp_exp +1.866  ff_opp_diff +0.815  target_share -0.465  prior_ppg_2 +0.435  contract +0.428  age +0.412  route_share +0.354
+    RB  n  369  penalty       3  eff_params 12.42/13  intercept  6.264
+      prior_ppg +1.620  snap_share +1.061  age +0.749  prior_ppg_2 +0.739  route_share -0.610  ff_opp_exp +0.603  ff_opp_diff +0.465  draft_capital +0.360
+    WR  n  569  penalty     100  eff_params  7.67/13  intercept  5.070
+      prior_ppg +0.803  ff_opp_exp +0.692  target_share +0.470  contract +0.408  prior_ppg_2 +0.327  age +0.316  experience -0.224  ff_opp_diff +0.214
+    TE  n  305  penalty      30  eff_params  9.17/13  intercept  3.383
+      prior_ppg +0.784  ff_opp_exp +0.591  experience -0.352  prior_ppg_2 +0.331  contract +0.285  depth_slot -0.242  ay_share +0.202  snap_share +0.186
+  target 2025  fit on (2020, 2021, 2022, 2023, 2024)
+    QB  n  199  penalty     100  eff_params  6.27/13  intercept 16.309
+      ff_opp_exp +1.442  prior_ppg +1.328  ff_opp_diff +0.805  prior_ppg_2 +0.694  route_share +0.679  contract +0.579  depth_slot +0.480  target_share -0.324
+    RB  n  455  penalty       3  eff_params 12.52/13  intercept  6.372
+      prior_ppg +1.870  snap_share +0.886  age +0.805  prior_ppg_2 +0.526  route_share -0.464  ff_opp_exp +0.448  draft_capital +0.428  contract +0.371
+    WR  n  714  penalty     100  eff_params  8.19/13  intercept  5.062
+      prior_ppg +0.781  ff_opp_exp +0.689  target_share +0.429  contract +0.366  prior_ppg_2 +0.359  age +0.304  ff_opp_diff +0.278  experience -0.260
+    TE  n  381  penalty      30  eff_params  9.60/13  intercept  3.350
+      prior_ppg +0.851  ff_opp_exp +0.531  prior_ppg_2 +0.363  experience -0.315  contract +0.252  depth_slot -0.245  ay_share +0.188  snap_share +0.180
+
+-- both metrics against both baselines, out of sample, espn_green_hope -----
+per_game unit on the points side, so the prediction and the outcome are the same
+quantity. Pool is every player the model can speak about who played 1+ games.
+LAGGED is last season's rate unchanged; MEAN is the position's fit-set mean.
+  2022  n  417  ours mae 2.167 rwre  23.07  lagged mae 2.264 rwre  26.04  mean mae 3.498 rwre  62.85
+  2023  n  394  ours mae 2.437 rwre  30.00  lagged mae 2.550 rwre  31.31  mean mae 3.698 rwre  60.34
+  2024  n  395  ours mae 2.323 rwre  24.40  lagged mae 2.446 rwre  27.24  mean mae 3.666 rwre  58.72
+  2025  n  403  ours mae 2.042 rwre  24.15  lagged mae 2.353 rwre  26.09  mean mae 3.430 rwre  56.71
+  mean over those seasons:
+    ours    MAE 2.242   RWRE  25.41   QB 5.045  RB 2.412  WR 1.768  TE 1.252
+    lagged  MAE 2.404   RWRE  27.67   QB 5.215  RB 2.575  WR 1.981  TE 1.301
+    mean    MAE 3.573   RWRE  59.66   QB 6.659  RB 4.060  WR 3.048  TE 2.136
+    ours vs lagged  MAE 2.242 vs 2.404 (-0.161, t -3.20)   RWRE  25.41 vs  27.67 (-2.27, t -5.79)
+    ours vs mean    MAE 2.242 vs 3.573 (-1.331, t -50.26)   RWRE  25.41 vs  59.66 (-34.25, t -17.00)
+    n is 4 seasons, df 3, |t| > 3.182 for two-sided 5%. A gain that does not clear it
+    is not a gain, which is the lesson phase 1's review taught this session.
+
+-- feature coverage, espn_danger_zone --------------------------------------
+  2022  pool  500  null birthdate   0  below 95%: prior_ppg_2 71%  ff_opp_exp 91%  ff_opp_diff 91%  draft_capital 73%
+  2023  pool  486  null birthdate   0  below 95%: prior_ppg_2 74%  ff_opp_exp 93%  ff_opp_diff 93%  draft_capital 76%
+  2024  pool  467  null birthdate   1  below 95%: prior_ppg_2 73%  ff_opp_exp 93%  ff_opp_diff 93%  draft_capital 78%
+  2025  pool  478  null birthdate   0  below 95%: prior_ppg_2 74%  ff_opp_exp 90%  ff_opp_diff 90%  draft_capital 77%
+  G12: age comes from ff_playerids, which carries ZERO Unix-epoch birthdates -- the
+  sentinel audible#92 found is a defect in the FFA weekly export, not in this source,
+  which has 1,215 honest nulls of 12,492 instead. Avoided rather than corrected.
+  G13: route_share is signals.route_share, which filters on non-empty rather than
+  non-null, the only filter that means the same thing either side of the 2023 break.
+
+-- the fitted models, espn_danger_zone -------------------------------------
+  target 2022  fit on (2020, 2021)
+    QB  n   72  penalty      30  eff_params  6.29/13  intercept 14.806
+      prior_ppg +1.565  ff_opp_exp +1.330  ff_opp_diff +1.212  route_share +0.676  prior_ppg_2 +0.523  depth_slot +0.516  snap_share +0.386  target_share -0.368
+    RB  n  186  penalty     0.1  eff_params 12.95/13  intercept  8.160
+      prior_ppg +3.509  prior_ppg_2 +1.068  age +0.908  draft_capital +0.586  experience +0.414  ff_opp_exp +0.272  contract -0.250  route_share +0.221
+    WR  n  284  penalty      10  eff_params 10.56/13  intercept  8.255
+      prior_ppg +1.958  experience -1.055  target_share +1.030  ff_opp_exp +0.877  contract +0.695  ay_share -0.644  depth_slot +0.533  ff_opp_diff +0.372
+    TE  n  153  penalty      30  eff_params  7.43/13  intercept  5.771
+      ff_opp_exp +1.001  ay_share +0.772  contract +0.583  prior_ppg +0.540  experience -0.484  target_share +0.345  depth_slot -0.301  prior_ppg_2 +0.200
+  target 2023  fit on (2020, 2021, 2022)
+    QB  n  113  penalty      30  eff_params  7.30/13  intercept 14.731
+      prior_ppg +1.932  ff_opp_exp +1.457  ff_opp_diff +0.940  target_share -0.414  age +0.410  depth_slot +0.375  route_share +0.257  snap_share +0.162
+    RB  n  281  penalty       3  eff_params 12.23/13  intercept  7.915
+      prior_ppg +2.617  age +1.119  prior_ppg_2 +0.799  snap_share +0.743  ff_opp_exp +0.715  route_share -0.646  experience +0.595  draft_capital +0.447
+    WR  n  430  penalty      30  eff_params  9.43/13  intercept  8.016
+      prior_ppg +1.526  ff_opp_exp +1.089  target_share +0.807  contract +0.588  age +0.467  ff_opp_diff +0.448  experience -0.430  prior_ppg_2 +0.312
+    TE  n  232  penalty      30  eff_params  8.39/13  intercept  5.567
+      ff_opp_exp +0.976  prior_ppg +0.744  experience -0.496  ay_share +0.483  contract +0.395  prior_ppg_2 +0.377  target_share +0.358  depth_slot -0.347
+  target 2024  fit on (2020, 2021, 2022, 2023)
+    QB  n  154  penalty      30  eff_params  8.23/13  intercept 14.270
+      prior_ppg +1.901  ff_opp_exp +1.544  ff_opp_diff +0.669  age +0.410  target_share -0.408  prior_ppg_2 +0.370  contract +0.280  route_share +0.274
+    RB  n  369  penalty       3  eff_params 12.40/13  intercept  7.907
+      prior_ppg +2.165  snap_share +1.059  age +0.980  prior_ppg_2 +0.848  ff_opp_exp +0.673  route_share -0.532  ff_opp_diff +0.490  draft_capital +0.417
+    WR  n  569  penalty      30  eff_params 10.03/13  intercept  7.857
+      prior_ppg +1.819  ff_opp_exp +1.162  target_share +0.761  contract +0.601  age +0.575  prior_ppg_2 +0.423  experience -0.296  ff_opp_diff +0.257
+    TE  n  305  penalty      30  eff_params  9.03/13  intercept  5.510
+      ff_opp_exp +0.924  prior_ppg +0.806  ay_share +0.459  experience -0.458  contract +0.450  prior_ppg_2 +0.422  depth_slot -0.339  snap_share +0.325
+  target 2025  fit on (2020, 2021, 2022, 2023, 2024)
+    QB  n  199  penalty     100  eff_params  6.28/13  intercept 13.855
+      ff_opp_exp +1.209  prior_ppg +1.168  ff_opp_diff +0.674  prior_ppg_2 +0.613  route_share +0.545  contract +0.445  depth_slot +0.421  target_share -0.283
+    RB  n  455  penalty       1  eff_params 12.82/13  intercept  8.012
+      prior_ppg +2.464  age +1.083  snap_share +0.858  prior_ppg_2 +0.621  ff_opp_exp +0.524  draft_capital +0.488  contract +0.414  route_share -0.366
+    WR  n  714  penalty      30  eff_params 10.42/13  intercept  7.836
+      prior_ppg +1.668  ff_opp_exp +1.149  target_share +0.714  age +0.550  contract +0.535  prior_ppg_2 +0.485  ff_opp_diff +0.369  experience -0.345
+    TE  n  381  penalty      30  eff_params  9.45/13  intercept  5.510
+      ff_opp_exp +0.909  prior_ppg +0.822  prior_ppg_2 +0.455  ay_share +0.425  experience -0.413  contract +0.412  depth_slot -0.352  snap_share +0.311
+
+-- both metrics against both baselines, out of sample, espn_danger_zone ----
+per_game unit on the points side, so the prediction and the outcome are the same
+quantity. Pool is every player the model can speak about who played 1+ games.
+LAGGED is last season's rate unchanged; MEAN is the position's fit-set mean.
+  2022  n  417  ours mae 2.623 rwre  25.90  lagged mae 2.719 rwre  27.11  mean mae 4.462 rwre  77.08
+  2023  n  394  ours mae 2.857 rwre  30.66  lagged mae 2.965 rwre  28.84  mean mae 4.705 rwre  69.64
+  2024  n  395  ours mae 2.766 rwre  29.24  lagged mae 2.918 rwre  31.56  mean mae 4.659 rwre  68.11
+  2025  n  403  ours mae 2.437 rwre  28.34  lagged mae 2.775 rwre  31.34  mean mae 4.382 rwre  74.07
+  mean over those seasons:
+    ours    MAE 2.671   RWRE  28.54   QB 4.257  RB 2.825  WR 2.505  TE 1.848
+    lagged  MAE 2.844   RWRE  29.71   QB 4.348  RB 3.008  WR 2.760  TE 1.902
+    mean    MAE 4.552   RWRE  72.23   QB 5.577  RB 4.927  WR 4.638  TE 3.348
+    ours vs lagged  MAE 2.671 vs 2.844 (-0.174, t -3.10)   RWRE  28.54 vs  29.71 (-1.17, t -1.10)
+    ours vs mean    MAE 2.671 vs 4.552 (-1.881, t -77.62)   RWRE  28.54 vs  72.23 (-43.69, t -14.72)
+    n is 4 seasons, df 3, |t| > 3.182 for two-sided 5%. A gain that does not clear it
+    is not a gain, which is the lesson phase 1's review taught this session.
+
+-- feature coverage, sleeper_boyfun ----------------------------------------
+  2022  pool  500  null birthdate   0  below 95%: prior_ppg_2 71%  ff_opp_exp 91%  ff_opp_diff 91%  draft_capital 73%
+  2023  pool  486  null birthdate   0  below 95%: prior_ppg_2 74%  ff_opp_exp 93%  ff_opp_diff 93%  draft_capital 76%
+  2024  pool  467  null birthdate   1  below 95%: prior_ppg_2 73%  ff_opp_exp 93%  ff_opp_diff 93%  draft_capital 78%
+  2025  pool  478  null birthdate   0  below 95%: prior_ppg_2 74%  ff_opp_exp 90%  ff_opp_diff 90%  draft_capital 77%
+  G12: age comes from ff_playerids, which carries ZERO Unix-epoch birthdates -- the
+  sentinel audible#92 found is a defect in the FFA weekly export, not in this source,
+  which has 1,215 honest nulls of 12,492 instead. Avoided rather than corrected.
+  G13: route_share is signals.route_share, which filters on non-empty rather than
+  non-null, the only filter that means the same thing either side of the 2023 break.
+
+-- the fitted models, sleeper_boyfun ---------------------------------------
+  target 2022  fit on (2020, 2021)
+    QB  n   72  penalty      30  eff_params  6.30/13  intercept 14.987
+      prior_ppg +1.552  ff_opp_exp +1.344  ff_opp_diff +1.224  route_share +0.683  prior_ppg_2 +0.541  depth_slot +0.500  snap_share +0.403  target_share -0.376
+    RB  n  186  penalty       1  eff_params 12.57/13  intercept  7.360
+      prior_ppg +2.862  prior_ppg_2 +0.997  age +0.790  draft_capital +0.544  ff_opp_exp +0.354  experience +0.310  ff_opp_diff +0.225  contract -0.199
+    WR  n  284  penalty      30  eff_params  8.54/13  intercept  6.832
+      prior_ppg +1.215  target_share +0.719  ff_opp_exp +0.698  experience -0.596  contract +0.569  depth_slot +0.434  ff_opp_diff +0.390  ay_share -0.228
+    TE  n  153  penalty      30  eff_params  7.47/13  intercept  4.708
+      ff_opp_exp +0.849  ay_share +0.588  prior_ppg +0.542  contract +0.508  experience -0.440  depth_slot -0.266  target_share +0.200  prior_ppg_2 +0.188
+  target 2023  fit on (2020, 2021, 2022)
+    QB  n  113  penalty      30  eff_params  7.30/13  intercept 14.906
+      prior_ppg +1.923  ff_opp_exp +1.467  ff_opp_diff +0.944  age +0.417  target_share -0.408  depth_slot +0.362  route_share +0.274  snap_share +0.177
+    RB  n  281  penalty       3  eff_params 12.24/13  intercept  7.133
+      prior_ppg +2.272  age +1.009  snap_share +0.775  prior_ppg_2 +0.744  ff_opp_exp +0.697  route_share -0.680  experience +0.515  ff_opp_diff +0.426
+    WR  n  430  penalty      30  eff_params  9.47/13  intercept  6.620
+      prior_ppg +1.229  ff_opp_exp +0.903  target_share +0.671  contract +0.501  age +0.386  experience -0.376  ff_opp_diff +0.352  prior_ppg_2 +0.272
+    TE  n  232  penalty      30  eff_params  8.44/13  intercept  4.528
+      ff_opp_exp +0.819  prior_ppg +0.732  experience -0.443  ay_share +0.355  prior_ppg_2 +0.342  contract +0.336  depth_slot -0.304  draft_capital +0.234
+  target 2024  fit on (2020, 2021, 2022, 2023)
+    QB  n  154  penalty      30  eff_params  8.24/13  intercept 14.446
+      prior_ppg +1.922  ff_opp_exp +1.552  ff_opp_diff +0.672  age +0.424  target_share -0.409  prior_ppg_2 +0.359  contract +0.290  route_share +0.288
+    RB  n  369  penalty       3  eff_params 12.41/13  intercept  7.129
+      prior_ppg +1.874  snap_share +1.062  age +0.866  prior_ppg_2 +0.798  ff_opp_exp +0.648  route_share -0.575  ff_opp_diff +0.486  draft_capital +0.394
+    WR  n  569  penalty      30  eff_params 10.06/13  intercept  6.490
+      prior_ppg +1.452  ff_opp_exp +0.973  target_share +0.653  contract +0.515  age +0.474  prior_ppg_2 +0.361  experience -0.260  snap_share -0.187
+    TE  n  305  penalty      30  eff_params  9.07/13  intercept  4.460
+      prior_ppg +0.779  ff_opp_exp +0.761  experience -0.406  prior_ppg_2 +0.372  contract +0.372  ay_share +0.340  depth_slot -0.295  snap_share +0.255
+  target 2025  fit on (2020, 2021, 2022, 2023, 2024)
+    QB  n  199  penalty     100  eff_params  6.28/13  intercept 14.033
+      ff_opp_exp +1.212  prior_ppg +1.178  ff_opp_diff +0.678  prior_ppg_2 +0.604  route_share +0.547  contract +0.452  depth_slot +0.414  target_share -0.283
+    RB  n  455  penalty       1  eff_params 12.82/13  intercept  7.236
+      prior_ppg +2.159  age +0.963  snap_share +0.891  prior_ppg_2 +0.574  ff_opp_exp +0.497  draft_capital +0.459  route_share -0.432  contract +0.394
+    WR  n  714  penalty     100  eff_params  8.14/13  intercept  6.474
+      prior_ppg +1.024  ff_opp_exp +0.882  target_share +0.570  contract +0.436  prior_ppg_2 +0.434  age +0.394  ff_opp_diff +0.371  experience -0.299
+    TE  n  381  penalty      30  eff_params  9.50/13  intercept  4.445
+      prior_ppg +0.825  ff_opp_exp +0.725  prior_ppg_2 +0.405  experience -0.369  contract +0.335  ay_share +0.316  depth_slot -0.303  snap_share +0.245
+
+-- both metrics against both baselines, out of sample, sleeper_boyfun ------
+per_game unit on the points side, so the prediction and the outcome are the same
+quantity. Pool is every player the model can speak about who played 1+ games.
+LAGGED is last season's rate unchanged; MEAN is the position's fit-set mean.
+  2022  n  417  ours mae 2.338 rwre  33.40  lagged mae 2.433 rwre  33.81  mean mae 3.929 rwre  88.97
+  2023  n  394  ours mae 2.582 rwre  40.68  lagged mae 2.689 rwre  37.71  mean mae 4.132 rwre  78.04
+  2024  n  395  ours mae 2.494 rwre  35.81  lagged mae 2.608 rwre  40.14  mean mae 4.089 rwre  77.19
+  2025  n  403  ours mae 2.193 rwre  36.22  lagged mae 2.507 rwre  41.00  mean mae 3.841 rwre  78.21
+  mean over those seasons:
+    ours    MAE 2.402   RWRE  36.53   QB 4.278  RB 2.609  WR 2.127  TE 1.549
+    lagged  MAE 2.559   RWRE  38.17   QB 4.356  RB 2.780  WR 2.357  TE 1.595
+    mean    MAE 3.998   RWRE  80.60   QB 5.604  RB 4.503  WR 3.839  TE 2.745
+    ours vs lagged  MAE 2.402 vs 2.559 (-0.157, t -3.00)   RWRE  36.53 vs  38.17 (-1.64, t -0.90)
+    ours vs mean    MAE 2.402 vs 3.998 (-1.596, t -79.29)   RWRE  36.53 vs  80.60 (-44.07, t -11.11)
+    n is 4 seasons, df 3, |t| > 3.182 for two-sided 5%. A gain that does not clear it
+    is not a gain, which is the lesson phase 1's review taught this session.
+
+-- cross-league consistency: the sign, in every league-season, on both metrics 
+  league-seasons measured: 12
+  ours beats lagged on points error: 12/12   worst single result -0.0941
+  ours beats lagged on rank error:   10/12   worst single result +2.9697
+  NOT independent -- the same players and seasons drive all three leagues. This count
+  cannot become a p-value. It can falsify, and it does not.
+
+-- failure injections 2 and 4: would the harness notice? -------------------
+INJECTION 4, a leak. The target season's own outcome is added as a feature, in the fit
+seasons too. If the error does not collapse, the harness cannot see a leak and no
+walk-forward claim it makes is worth anything.
+  QB  honest MAE  4.371  leaked  0.005  ratio 0.001  FIRES
+  RB  honest MAE  2.068  leaked  0.001  ratio 0.001  FIRES
+  WR  honest MAE  1.587  leaked  0.001  ratio 0.000  FIRES
+  TE  honest MAE  1.280  leaked  0.001  ratio 0.001  FIRES
+
+INJECTION 2, pure noise, over 40 DRAWS and not one. A sha256 of the
+player id, information-free by construction. The FIRST version of this ran one draw and
+read RB and WR as overfitting because that draw happened to help; under the null about
+half of all draws help slightly, and audible#88 measured 5 of 18 dispositions in this
+project flipping on a single draw. The share that helps is the reading.
+  QB  honest MAE  4.371  noise mean  4.380 sd 0.0404  helped 18/40 (45%)  |beta| 0.2122  FIRES (noise is noise)
+  RB  honest MAE  2.068  noise mean  2.071 sd 0.0101  helped 17/40 (42%)  |beta| 0.1124  FIRES (noise is noise)
+  WR  honest MAE  1.587  noise mean  1.588 sd 0.0066  helped 17/40 (42%)  |beta| 0.0611  FIRES (noise is noise)
+  TE  honest MAE  1.280  noise mean  1.281 sd 0.0094  helped 14/40 (35%)  |beta| 0.0655  FIRES (noise is noise)
