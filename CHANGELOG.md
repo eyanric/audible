@@ -5,6 +5,11 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 
 ## [Unreleased]
 
+### Changed
+
+- League A: seven IDP scoring weights match the live Sleeper league as read 2026-12-08 (handoff 1452)
+- League A: `draft_rounds` 19 -> 20, matching the live roster (handoff 1452)
+
 ## [0.2.0] - 2026-12-08
 
 Linux-ready.
