@@ -1,0 +1,23 @@
+# Changelog
+
+The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-08
+
+Linux-ready.
+
+### Added
+
+- Linux evidence: the whole suite, browser tests included, and the ffa scraper gates pass on Linux and Windows; the browser libraries are listed in `docs/release-notes/v0.2.0.md`.
+- Versioning: `CHANGELOG.md`, `docs/releasing.md`, `docs/release-notes/v0.2.0.md` and `tests/test_version.py`.
+
+## [0.1.0] - 2026-12-08
+
+Baseline, commit `c4387543`.
+
+- Draft ordering: the bench discount cannot promote a specialist (`c438754`).
+- qa-cockpit: `bye_week` is served from the full-pool MCP tools (`51fdaa6`).
+- Scripts: the QA browser lookup, sim paths and diagnose-cockpit work on Linux too (`662b932`).
