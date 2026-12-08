@@ -12,6 +12,12 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 
 - League A: seven IDP scoring weights match the live Sleeper league as read 2026-12-08 (handoff 1452)
 - League A: `draft_rounds` 19 -> 20, matching the live roster (handoff 1452)
+- The Call ranks value first, over the same candidates and in the same order as `recommend`; an empty starting slot no longer jumps the order (handoff 1472)
+
+### Fixed
+
+- The Call, `survives_by` and `survival_arithmetic` measure to your pick after the one being made, and say so at your last pick (handoff 1472)
+- The Call no longer names a player with no value or no ADP while a priced player with value is still pickable (handoff 1472)
 
 ## [0.2.0] - 2026-12-08
 
