@@ -22,6 +22,7 @@ this is the only file that changes.
 from __future__ import annotations
 
 import json
+import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -34,6 +35,8 @@ from ..config.schema import LeagueConfig
 from ..models.player import PlayerProjection, RawPlayerLine
 from ..scoring.engine import score_stat_line
 from .cache import JsonCache
+
+log = logging.getLogger("audible.espn")
 
 BASE = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons"
 
@@ -60,7 +63,8 @@ TRANSLATED_POSITIONS = frozenset({"QB", "RB", "WR", "TE"})
 SPECIALIST_GAP = (
     "K and D/ST are scored from ESPN's own projected total, not from a translated stat "
     "line: our vocabulary models neither D/ST yards-allowed nor kicker miss distance. "
-    "Worth ~15 pts/season across two positions that occupy one roster slot each."
+    "Measured board error is 0.000000 (90 players). The D/ST yards-allowed gap is latent: "
+    "a mean of -16.3 pts/season (range -37.8 to +5.3) if D/ST were ever translated."
 )
 
 UNTRANSLATED_GAP = (
@@ -992,16 +996,17 @@ class EspnAdapter:
         """``settings.size`` -- how many teams the live league actually has."""
         return self._num_teams_from(self.get_settings(config))
 
-    def verify_structure(self, config: LeagueConfig) -> list[tuple[str, int | None, int | None]]:
+    def verify_structure(self, config: LeagueConfig) -> list[tuple[str, Any, Any]]:
         """Compare the committed league STRUCTURE against the live league.
 
         Returns one ``(name, config_value, live_value)`` per mismatch; empty means the
-        structure is faithful. Three things are checked, and they are reported the same way:
+        structure is faithful. These are checked, and they are reported the same way:
 
         * every starting lineup slot,
         * ``num_teams``,
         * ``draft_rounds``,
-        * ``draft_slot`` -- the seat, pinned against the seat ESPN derives.
+        * ``draft_slot`` -- the seat, pinned against the seat ESPN derives,
+        * ``slot_eligibility`` -- same-name slots only; the rest are logged as not checked.
 
         This is the structural twin of :meth:`verify_scoring`, and it is the check that caught
         League A's June-to-August slot drift -- a config claiming slots the league does not
@@ -1030,7 +1035,7 @@ class EspnAdapter:
             live_counts[name] = live_counts.get(name, 0) + count
 
         cfg_counts = config.slot_counts()
-        drift: list[tuple[str, int | None, int | None]] = [
+        drift: list[tuple[str, Any, Any]] = [
             (slot, cfg_counts.get(slot, 0), live_counts.get(slot, 0))
             for slot in sorted(set(cfg_counts) | set(live_counts))
             if cfg_counts.get(slot, 0) != live_counts.get(slot, 0)
@@ -1057,6 +1062,14 @@ class EspnAdapter:
             and config.draft_slot != live_slot
         ):
             drift.append(("draft_slot", config.draft_slot, live_slot))
+
+        eligibility, unchecked = config.eligibility_drift()
+        drift.extend(eligibility)
+        if unchecked:
+            log.warning(
+                "[%s] slot eligibility not checked: platform meaning not encoded: %s",
+                config.key, ", ".join(unchecked),
+            )
         return drift
 
     def derived_draft_slot(

@@ -5,6 +5,9 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 
 ## [Unreleased]
 
+- `verify_structure` (ESPN and Sleeper) reports a same-name slot whose `slot_eligibility` differs, and logs the multi-position slots as not checked (handoff 1451).
+- `SPECIALIST_GAP` quotes the measured board error and the latent D/ST gap instead of ~15 pts/season (handoff 1451).
+
 ## [0.2.0] - 2026-12-08
 
 Linux-ready.
