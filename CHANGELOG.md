@@ -5,6 +5,8 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 - `verify_structure` (ESPN and Sleeper) reports a same-name slot whose `slot_eligibility` differs, and logs the multi-position slots as not checked (handoff 1451).
 - `SPECIALIST_GAP` quotes the measured board error and the latent D/ST gap instead of ~15 pts/season (handoff 1451).
 
@@ -18,6 +20,7 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 
 - The Call, `survives_by` and `survival_arithmetic` measure to your pick after the one being made, and say so at your last pick (handoff 1472)
 - The Call no longer names a player with no value or no ADP while a priced player with value is still pickable (handoff 1472)
+- The final-pick test takes League A's team and round counts from its config instead of assuming 19 rounds (handoff 1494)
 
 ## [0.2.0] - 2026-12-08
 
