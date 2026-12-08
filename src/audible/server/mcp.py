@@ -27,6 +27,7 @@ from fastmcp import FastMCP
 from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
 from pydantic import Field
 
+from ..draft import ordering
 from ..draft.live import LiveView
 from ..draft.service import CockpitService
 from .state import _player as _state_player
@@ -265,14 +266,8 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         # behaviour, and that is a separate decision from making need and byes count.
         # `vorp_rank` remains last as a total order, so the below-replacement tail (whose
         # value clamps to zero) keeps the board's own sequence rather than an arbitrary one.
-        ranked = sorted(
-            candidates,
-            key=lambda p: (
-                not p["grab_now"],
-                -float(p.get("effective_score") or 0.0),
-                p["vorp_rank"],
-            ),
-        )[:limit]
+        # The one exception to the scalar, K and D/ST, is in `ordering.recommendation_order`.
+        ranked = ordering.recommendation_order(candidates)[:limit]
 
         out = []
         for p in ranked:

@@ -21,6 +21,10 @@ on a served row is still asserted byte-identical with and without the join. What
 move is the SERVING-BOUNDARY ordering -- `effective_score` and The Call -- which is the one
 thing byes were always supposed to inform.
 
+A DISCOUNT CAN STILL REORDER. Lowering everyone around a player lifts that player's place
+without touching their score, which is how a D/ST reached round 9. `recommendation_order`
+therefore compares a K or D/ST against the others' UNDISCOUNTED scores.
+
 WHERE THE LINE SITS. Making need and byes reach the sort is a CORRECTNESS fix: the tool did
 not understand the situation. Tuning the weights to beat the market is an EDGE claim and
 needs the replay harness, which does not exist. So every factor here is derived from slot
@@ -87,6 +91,9 @@ WEEKLY_ABSENCE_RATE = 0.19
 # far enough below a startable player that value alone cannot promote him.
 UNSTARTABLE_FACTOR = 0.05
 
+# The positions the bench discount must never promote; see `recommendation_order`.
+SPECIALIST_POSITIONS = frozenset({"K", "DEF"})
+
 
 def startable_slots(config: LeagueConfig, position: str) -> int:
     """How many starting slots one team could play *position* in (RB: 2 RB + FLEX = 3).
@@ -136,8 +143,9 @@ def marginal_start_factor(
     starts in fewer and fewer weeks, and that is worth pricing. Whether a defence belongs
     in round 7 at all is a question about replacement level, and VORP already answers it.
 
-    The cap at 1.0 is what makes this arithmetically incapable of floating a specialist up
-    the board: nothing is ever multiplied above its own value.
+    The cap at 1.0 means nothing is ever multiplied above its own value. That is NOT enough
+    to keep a specialist from moving up the order, because discounting the players around
+    one does it too; :func:`recommendation_order` is what prevents that.
     """
     slots = startable_slots(config, position)
     held = int(held_counts.get(position, 0))
@@ -266,3 +274,43 @@ def effective_score(
     multiplying a negative by a discount would make it LARGER, ordering the tail backwards.
     """
     return base_value * factor - penalty
+
+
+def recommendation_order[Row: Mapping[str, Any]](rows: Iterable[Row]) -> list[Row]:
+    """`grab_now` first, then `effective_score`, except where the discount would promote a K
+    or D/ST.
+
+    A specialist is compared with each non-specialist's score BEFORE the bench discount, and
+    sits below every one that beats them that way. The non-specialists keep their discounted
+    order among themselves, so the specialist goes directly after the last such winner --
+    which also puts them below anyone ranked in between. That is the price of one consistent
+    order: pairwise comparison alone can form a cycle.
+    """
+
+    def scored(row: Mapping[str, Any]) -> tuple[float, int]:
+        return (-float(row.get("effective_score") or 0.0), row["vorp_rank"])
+
+    def undiscounted(row: Mapping[str, Any]) -> tuple[float, int]:
+        value = max(0.0, float(row.get("vorp") or 0.0))
+        score = round(value - float(row.get("bye_conflict_penalty") or 0.0), 3)
+        # `max` guards the rounding: a discount only lowers, so this is never the smaller.
+        return (-max(score, float(row.get("effective_score") or 0.0)), row["vorp_rank"])
+
+    ordered: list[Row] = []
+    pool = sorted(rows, key=scored)
+    for urgent in (True, False):
+        group = [r for r in pool if bool(r["grab_now"]) is urgent]
+        others = [r for r in group if r["position"] not in SPECIALIST_POSITIONS]
+        after: list[list[Row]] = [[] for _ in range(len(others) + 1)]
+        for row in group:
+            if row["position"] in SPECIALIST_POSITIONS:
+                winners = (
+                    i for i, other in enumerate(others, start=1)
+                    if undiscounted(other) < scored(row)
+                )
+                after[max(winners, default=0)].append(row)
+        ordered += after[0]
+        for i, other in enumerate(others, start=1):
+            ordered.append(other)
+            ordered += after[i]
+    return ordered
