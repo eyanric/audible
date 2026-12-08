@@ -27,9 +27,10 @@ from fastmcp import FastMCP
 from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
 from pydantic import Field
 
+from ..draft.live import LiveView
 from ..draft.service import CockpitService
 from .state import _player as _state_player
-from .state import build_state
+from .state import build_state, served_byes
 
 # Responses are read on a 60-second clock, so they are capped hard. A dump of 60 players is
 # not more useful than 10; it is less useful.
@@ -68,6 +69,13 @@ def _not_ready(state: dict[str, Any]) -> dict[str, Any]:
 def _next_pick(s: Mapping[str, Any]) -> int | None:
     """My next pick number, or None before the seat resolves."""
     return (s.get("clock") or {}).get("my_next_pick")
+
+
+def _full_rows(service: CockpitService, view: LiveView) -> list[dict[str, Any]]:
+    """Every available player, joined the same way as a row in the served slice."""
+    byes = served_byes(service)
+    usage = getattr(service, "usage", None)
+    return [_state_player(c, byes=byes, usage=usage) for c in view.ranked]
 
 
 def _slim(player: dict[str, Any], *, next_pick: int | None = None) -> dict[str, Any]:
@@ -189,9 +197,7 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         # value, so filtering it answers "how many LBs are in the top 60" (2) when the question
         # is "how many LBs are available" (1,136).
         view = service.view()
-        rows = s["best_available"] if view is None else [
-            _state_player(c, usage=getattr(service, "usage", None)) for c in view.ranked
-        ]
+        rows = s["best_available"] if view is None else _full_rows(service, view)
         if position:
             want = position.strip().upper()
             rows = [p for p in rows if p["position"] == want]
@@ -347,9 +353,7 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
             return _not_ready(s)
         q = name.strip().lower()
         view = service.view()  # search the full pool, not the served slice
-        pool = s["best_available"] if view is None else [
-            _state_player(c, usage=getattr(service, "usage", None)) for c in view.ranked
-        ]
+        pool = s["best_available"] if view is None else _full_rows(service, view)
         hits = [p for p in pool if q in p["name"].lower()]
         if not hits:
             gone = [p for p in s["recent_picks"] if q in str(p["name"]).lower()]
@@ -376,9 +380,7 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         if not s.get("board_ready"):
             return _not_ready(s)
         view = service.view()  # full pool, so a deep player is comparable
-        pool = s["best_available"] if view is None else [
-            _state_player(c, usage=getattr(service, "usage", None)) for c in view.ranked
-        ]
+        pool = s["best_available"] if view is None else _full_rows(service, view)
         found, missing = [], []
         for n in names:
             q = n.strip().lower()

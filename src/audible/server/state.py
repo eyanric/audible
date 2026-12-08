@@ -350,6 +350,12 @@ def bye_weeks(season: int) -> dict[str, int]:
 GAP_CONFIDENT_FROM = 61
 
 
+def served_byes(service: CockpitService) -> dict[str, int]:
+    """The one bye map every served row is joined from: the schedule, overlaid by usage."""
+    usage = getattr(service, "usage", None)
+    return {**bye_weeks(service.config.season), **(usage.bye_by_team if usage else {})}
+
+
 def _espn_gaps(service: CockpitService) -> dict[str, int]:
     """``board id -> (ESPN position rank - our position rank)``. Positive = we like him more.
 
@@ -650,7 +656,7 @@ def build_state(service: CockpitService) -> dict[str, Any]:
     # nothing of its own. The overlay matters offline, where a gate pins a `UsageTable`
     # directly and no schedule is on disk -- before this, such a gate saw `bye: None` on
     # every row and a bye term that priced nothing, which is a green that means nothing.
-    byes = {**bye_weeks(service.config.season), **(usage.bye_by_team if usage else {})}
+    byes = served_byes(service)
     base["grab_now"] = [_player(c, gaps=gaps, byes=byes, usage=usage) for c in grab]
     base["best_available"] = [
         _player(c, gaps=gaps, byes=byes, usage=usage)
