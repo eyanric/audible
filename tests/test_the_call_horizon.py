@@ -19,7 +19,7 @@ from audible.server.state import build_state
 
 pytestmark = pytest.mark.anyio
 
-SEAT = 4  # 10 teams, 19 rounds: picks 4, 17, ... 184
+SEAT = 4
 
 
 @pytest.fixture
@@ -46,9 +46,11 @@ def _on_the_clock(tmp_path: Path, config: LeagueConfig, current_pick: int) -> Co
     svc.session.draft_status = "drafting"
     svc.session.slot = SEAT
     svc.session.slot_source = "override"
+    teams, rounds = config.num_teams, config.draft_rounds
+    assert rounds is not None
     svc.session.picks = [
-        Pick(pick_no=n, round=(n - 1) // 10 + 1,
-             draft_slot=my_slot_on_clock(n, 10, 19) or 0, player_id=f"p{n:03d}")
+        Pick(pick_no=n, round=(n - 1) // teams + 1,
+             draft_slot=my_slot_on_clock(n, teams, rounds) or 0, player_id=f"p{n:03d}")
         for n in range(1, current_pick)
     ]
     svc.health.last_success = time.time()
@@ -90,7 +92,14 @@ async def test_every_surface_measures_to_my_following_pick(
 async def test_the_final_pick_says_so_and_is_not_called_unresolved(
     tmp_path: Path, sleeper_config: LeagueConfig
 ) -> None:
-    svc = _on_the_clock(tmp_path, sleeper_config, 184)
+    teams, rounds = sleeper_config.num_teams, sleeper_config.draft_rounds
+    assert rounds is not None
+    # Snake order: odd rounds run 1..T, even rounds run T..1.
+    my_picks = [
+        (r - 1) * teams + SEAT if r % 2 else r * teams - SEAT + 1
+        for r in range(1, rounds + 1)
+    ]
+    svc = _on_the_clock(tmp_path, sleeper_config, my_picks[-1])
     calls = [
         (await _call(svc, "recommend", limit=5))["the_call"],
         build_state(svc)["the_call"],
