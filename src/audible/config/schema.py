@@ -21,6 +21,11 @@ KNOWN_POSITIONS: frozenset[str] = frozenset(
 )
 
 
+# Slots named for one position accept exactly that position on both platforms. Multi-position
+# slots are absent on purpose: neither adapter encodes what the platform lets into them.
+SAME_NAME_SLOTS: dict[str, str] = {p: p for p in KNOWN_POSITIONS} | {"D/ST": "DEF"}
+
+
 class Platform(StrEnum):
     SLEEPER = "sleeper"
     ESPN = "espn"
@@ -194,6 +199,18 @@ class LeagueConfig(BaseModel):
         for eligible in self.slot_eligibility.values():
             out.update(eligible)
         return frozenset(out)
+
+    def eligibility_drift(self) -> tuple[list[tuple[str, str, str]], list[str]]:
+        """``(drift rows, slots not checked)`` for ``slot_eligibility``."""
+        drift: list[tuple[str, str, str]] = []
+        unchecked: list[str] = []
+        for slot, eligible in sorted(self.slot_eligibility.items()):
+            position = SAME_NAME_SLOTS.get(slot)
+            if position is None:
+                unchecked.append(slot)
+            elif set(eligible) != {position}:
+                drift.append((f"slot_eligibility[{slot}]", "/".join(eligible), position))
+        return drift, unchecked
 
     def scoring_for(self, position: str) -> dict[str, float]:
         """The effective scoring weights for *position*: base, with that position's overrides.

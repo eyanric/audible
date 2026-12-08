@@ -281,16 +281,17 @@ class SleeperAdapter:
     # This is the Sleeper spelling of ESPN's `sum(lineupSlotCounts) - IR`.
     _UNDRAFTED_SLOTS = frozenset({"IR", "TAXI"})
 
-    def verify_structure(self, config: LeagueConfig) -> list[tuple[str, int | None, int | None]]:
+    def verify_structure(self, config: LeagueConfig) -> list[tuple[str, Any, Any]]:
         """Compare the committed league STRUCTURE against the live league.
 
         Returns one ``(name, config_value, live_value)`` tuple per mismatch; an empty list
-        means the structure is faithful. Three things are checked, and they are reported the
+        means the structure is faithful. These are checked, and they are reported the
         same way:
 
         * every starting lineup slot,
         * ``num_teams``,
-        * ``draft_rounds``.
+        * ``draft_rounds``,
+        * ``slot_eligibility`` -- same-name slots only; the rest are logged as not checked.
 
         The slot check exists because its absence is exactly how the config came to claim four
         IDP slots and a DEF slot the live league does not have -- which silently corrupts every
@@ -316,7 +317,7 @@ class SleeperAdapter:
             live_counts[slot] = live_counts.get(slot, 0) + 1
 
         cfg_counts = config.slot_counts()
-        drift: list[tuple[str, int | None, int | None]] = [
+        drift: list[tuple[str, Any, Any]] = [
             (slot, cfg_counts.get(slot, 0), live_counts.get(slot, 0))
             for slot in sorted(set(cfg_counts) | set(live_counts))
             if cfg_counts.get(slot, 0) != live_counts.get(slot, 0)
@@ -335,6 +336,14 @@ class SleeperAdapter:
         )
         if config.draft_rounds != live_rounds:
             drift.append(("draft_rounds", config.draft_rounds, live_rounds))
+
+        eligibility, unchecked = config.eligibility_drift()
+        drift.extend(eligibility)
+        if unchecked:
+            log.warning(
+                "[%s] slot eligibility not checked: platform meaning not encoded: %s",
+                config.key, ", ".join(unchecked),
+            )
         return drift
 
     def verify_scoring(self, config: LeagueConfig) -> list[tuple[str, float | None, float | None]]:

@@ -558,8 +558,7 @@ specialist-sourced players: `max |board points − ESPN appliedTotal| = 0.000000
 
 The gap is **latent**: the yards-allowed rule is worth a mean of −16.3 pts/season across the D/ST
 pool (−37.8 to +5.3). Anyone who "fixes" the vocabulary and starts translating D/ST inherits all
-of it. Leave it alone. **`SPECIALIST_GAP`'s own wording still says "~15 pts/season" where the
-measured board error is 0.000000** — still worth rewording.
+of it. Leave it alone. `SPECIALIST_GAP`'s wording was changed to quote these figures (handoff 1451).
 
 ### Ranks
 
@@ -960,7 +959,7 @@ the derived-vs-pinned seat assertion, and the haven cockpit manifests (PR open, 
     `audible.audible.svc.cluster.local:80` and no Service named `audible` exists -- only the
     three per-league ones. This is why the `audible-mcp` connector 502s, and it still did on
     2026-09-06.
-12. **`SPECIALIST_GAP` says "~15 pts/season" where the measured board error is 0.000000.**
-    Reword. It prints on every `verify-scoring` run, including the green ones.
+12. ~~**`SPECIALIST_GAP` says "~15 pts/season" where the measured board error is 0.000000.**~~
+    DONE (handoff 1451).
 13. **`median_match` vs live `league_average_match: 0`** -- decide and either correct or delete
     the field. Touches one CLI print line and no number.
