@@ -835,7 +835,7 @@ async def main_async(keep: bool) -> int:
 
     prof = Path(tempfile.mkdtemp(prefix="qa-prof-"))
     bproc = subprocess.Popen(
-        [browser, "--headless=new", "--remote-debugging-port=0",
+        [browser, "--headless=new", *qa.launch_flags(), "--remote-debugging-port=0",
          f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check", url],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     ws_url = None

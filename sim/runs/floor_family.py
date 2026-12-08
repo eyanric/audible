@@ -10,8 +10,9 @@ from __future__ import annotations
 import hashlib
 import statistics
 import sys
+from pathlib import Path
 
-sys.path.insert(0, r"C:\dev\audible-sim")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from sim import arms, rank, signals  # noqa: E402
 
 GRID = (-0.20, -0.10, -0.05, 0.0, 0.05, 0.10, 0.20)

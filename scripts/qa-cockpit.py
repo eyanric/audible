@@ -25,7 +25,6 @@ import argparse
 import asyncio
 import contextlib
 import json
-import os
 import re
 import socket
 import subprocess
@@ -39,6 +38,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 sys.path.insert(0, str(REPO / "scripts"))
+
+from qa_browser import find_browser, launch_flags  # noqa: E402
 
 # The cockpit renders real glyphs (the Enter arrow U+21B5, en dashes) and this harness
 # echoes them back in check detail. A Windows console is cp1252, where printing one raises
@@ -55,13 +56,6 @@ for _stream in (sys.stdout, sys.stderr):
 # verdict, so a green claim was never reachable here.
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-
-EDGE_CANDIDATES = [
-    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-]
 
 SNAP = """
 (function(){
@@ -135,13 +129,6 @@ def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
-
-
-def find_browser() -> str:
-    for p in EDGE_CANDIDATES:
-        if os.path.exists(p):
-            return p
-    raise SystemExit("no Edge/Chrome found; QA needs a Chromium browser for CDP")
 
 
 class Bus:
@@ -686,7 +673,7 @@ async def drive(url: str, readonly: bool) -> None:
     profile = Path(tempfile.gettempdir()) / f"audible-qa-{cdp}"
     proc = subprocess.Popen(
         [find_browser(), "--headless=new", "--disable-gpu", "--no-first-run",
-         "--disable-extensions", f"--remote-debugging-port={cdp}",
+         "--disable-extensions", *launch_flags(), f"--remote-debugging-port={cdp}",
          f"--user-data-dir={profile}", "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:

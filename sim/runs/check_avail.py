@@ -1,8 +1,9 @@
 """ATTACK 3: is `availability` inert by construction, or did the code skip it?"""
 import math
 import sys
+from pathlib import Path
 
-sys.path.insert(0, r"C:\dev\audible-sim")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from sim import arms, rank, signals
 
 for season in signals.seasons_for("availability"):
