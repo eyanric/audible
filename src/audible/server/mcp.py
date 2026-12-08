@@ -30,6 +30,16 @@ from pydantic import Field
 from ..draft import ordering
 from ..draft.live import LiveView
 from ..draft.service import CockpitService
+from ..draft.urgency import (
+    LAST_PICK,
+    candidate_pool,
+    confidence,
+    detect_run,
+    is_last_pick,
+    roster_needs,
+    survives_by,
+    the_call,
+)
 from .state import _player as _state_player
 from .state import build_state, served_byes
 
@@ -68,8 +78,17 @@ def _not_ready(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def _next_pick(s: Mapping[str, Any]) -> int | None:
-    """My next pick number, or None before the seat resolves."""
-    return (s.get("clock") or {}).get("my_next_pick")
+    """My pick after the one being made, or None before the seat resolves or at my last.
+
+    Not `my_next_pick`: on the clock that is the current pick, and "will he last until now"
+    is always yes.
+    """
+    return (s.get("clock") or {}).get("survival_horizon")
+
+
+def _horizon(s: Mapping[str, Any]) -> dict[str, Any]:
+    """What `_slim` needs to do the availability arithmetic."""
+    return {"next_pick": _next_pick(s), "last_pick": is_last_pick(s.get("clock") or {})}
 
 
 def _full_rows(service: CockpitService, view: LiveView) -> list[dict[str, Any]]:
@@ -79,7 +98,9 @@ def _full_rows(service: CockpitService, view: LiveView) -> list[dict[str, Any]]:
     return [_state_player(c, byes=byes, usage=usage) for c in view.ranked]
 
 
-def _slim(player: dict[str, Any], *, next_pick: int | None = None) -> dict[str, Any]:
+def _slim(
+    player: dict[str, Any], *, next_pick: int | None = None, last_pick: bool = False
+) -> dict[str, Any]:
     """One player, trimmed to what a decision actually needs.
 
     IT USED TO DROP `points` AND `value`, and that was the whole problem. A model reading
@@ -92,8 +113,6 @@ def _slim(player: dict[str, Any], *, next_pick: int | None = None) -> dict[str, 
     produced it. It deliberately does NOT go through `live.survival()`, which returns 1.0
     for everyone at a back-to-back turn -- see `draft/urgency.py`.
     """
-    from ..draft.urgency import confidence, survives_by
-
     adp = player.get("adp")
     return {
         "id": player["id"],
@@ -132,7 +151,8 @@ def _slim(player: dict[str, Any], *, next_pick: int | None = None) -> dict[str, 
         "platform_rank": player.get("espn_rank"),
         "survives_by": survives_by(adp, next_pick),
         "survival_arithmetic": (
-            None if (adp is None or next_pick is None)
+            LAST_PICK if last_pick
+            else None if (adp is None or next_pick is None)
             else f"ADP {adp} - next pick {next_pick} = {survives_by(adp, next_pick):+}"
         ),
         "survival_confidence": confidence(player.get("position")),
@@ -204,7 +224,7 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
             rows = [p for p in rows if p["position"] == want]
         priced = sum(1 for p in rows if p.get("adp_known"))
         return {
-            "players": [_slim(p, next_pick=_next_pick(s)) for p in rows[:limit]],
+            "players": [_slim(p, **_horizon(s)) for p in rows[:limit]],
             "returned": min(len(rows), limit),
             "available_matching": len(rows),
             "of_which_priced_by_market": priced,
@@ -227,7 +247,6 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         clock = s["clock"]
         rivals = clock["opponent_picks_until_horizon"]
         unfilled = s["roster"]["unfilled"]
-        nxt = clock["my_next_pick"]
 
         # An unfilled starting slot is only a CONSTRAINT once every remaining pick is
         # committed to one. Before that it is a preference, and treating it as a filter is
@@ -243,10 +262,8 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         pool = s["best_available"]
         slack = clock["slack_picks"]
         forced = slack is not None and slack <= 0
-        need = [p for p in pool if p["fills_need"]]
-        # Forced: only need-fillers can be considered. Otherwise rank the whole board and let
-        # need break ties between players of comparable value.
-        candidates = need if (forced and need) else pool
+        # Forced: only need-fillers can be considered. Otherwise rank the whole board.
+        candidates = candidate_pool(pool, slack)
         # SORT, THEN TRUNCATE. This used to slice `candidates[: limit * 3]` FIRST and sort
         # the slice, so urgency was only ever considered among players who were already
         # near the top by board value -- and a `grab_now` candidate sitting one row past
@@ -271,7 +288,7 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
 
         out = []
         for p in ranked:
-            row = _slim(p, next_pick=nxt)
+            row = _slim(p, **_horizon(s))
             bits = [f"VORP #{p['vorp_rank']} (consensus #{p['consensus_rank']})"]
             bits.append("fills an unfilled starting slot" if p["fills_need"]
                         else "bench depth -- fills no starting slot")
@@ -295,28 +312,25 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         # -- Tasks 3-5: opportunity cost, alongside the value ranking, never inside it ----
         # `the_call` reads the SAME frozen rows `out` was built from, after they are built.
         # It cannot reorder the board; it selects from it and says why.
-        from ..draft.urgency import detect_run, roster_needs, the_call
-
         needs = roster_needs(s["roster"]["slots"], service.config.slot_eligibility)
         entries = getattr(service.board, "entries", []) if service.board else []
         taken = service.session.taken_ids()
         available = [e for e in entries if e.player_id not in taken]
-        # The same composed scalar this tool just sorted by. `_slim` is the trimmed player
-        # payload and does not carry it, so it is grafted on here -- both surfaces must
-        # order by one number or they will disagree about the same board, which is exactly
-        # what happened: this tool demoted an unstartable surplus player and The Call, on
-        # the page beside it, still named him.
+        # The same candidates this tool just sorted, with the fields that sort reads.
+        # `_slim` is the trimmed player payload: it lacks some and renames `fills_need`.
         call = the_call(
             [
-                _slim(p, next_pick=nxt) | {
-                    "vorp_rank": p["vorp_rank"],
+                _slim(p, **_horizon(s)) | {
+                    "vorp": p.get("vorp"),
+                    "fills_need": p["fills_need"],
                     "effective_score": p.get("effective_score"),
                     "marginal_start_factor": p.get("marginal_start_factor"),
                     "bye_conflict_penalty": p.get("bye_conflict_penalty"),
                 }
-                for p in pool
+                for p in candidates
             ],
-            next_pick=nxt, needs=needs, available_entries=available,
+            next_pick=_next_pick(s), last_pick=is_last_pick(clock),
+            needs=needs, available_entries=available,
         )
 
         return {
@@ -364,7 +378,7 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
                 "sync": _sync(s),
             }
         return {"found": True,
-                "matches": [_slim(p, next_pick=_next_pick(s)) for p in hits[:5]],
+                "matches": [_slim(p, **_horizon(s)) for p in hits[:5]],
                 "sync": _sync(s)}
 
     @mcp.tool
@@ -380,7 +394,7 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         for n in names:
             q = n.strip().lower()
             hit = next((p for p in pool if q in p["name"].lower()), None)
-            (found.append(_slim(hit, next_pick=_next_pick(s))) if hit else missing.append(n))
+            (found.append(_slim(hit, **_horizon(s))) if hit else missing.append(n))
         return {
             "players": found,
             "not_available": missing,

@@ -29,8 +29,8 @@ mutation gate, as `draft/usage.py`.
 It does order its own output, and saying "nothing here enters the sort" flatly is how that
 got missed. The distinction is which sort: `vorp_rank` arrives already decided and leaves
 untouched, and The Call selects from that frozen list. What it selects BY is
-`effective_score`, computed in `server/state.py` from `draft/ordering.py` -- the same
-scalar `recommend` sorts by, handed in on the candidate rows.
+`draft/ordering.py`'s `recommendation_order` -- the same order `recommend` serves, over the
+same candidate pool.
 """
 
 from __future__ import annotations
@@ -39,6 +39,8 @@ import statistics
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
+
+from .ordering import recommendation_order
 
 # A candidate whose ADP is this far past my next pick is one the market says I can wait
 # for. Threshold, not a model: it is the number the pre-registration fixed, and it is
@@ -245,25 +247,38 @@ def _need_score(position: str, needs: Mapping[str, RosterNeed]) -> int:
     return best
 
 
-def _urgency_tier(gap: float | None) -> int:
-    """0 = the market takes him before my next turn, 1 = marginal, 2 = he will last.
-
-    Buckets rather than the raw number on purpose. Ordering by raw `survives_by` would
-    prefer whoever is going soonest regardless of value -- which takes the least valuable
-    player in the room every time. The question is "best among those who will not last",
-    so urgency separates the groups and the board's own value orders inside them.
-    """
-    if gap is None:
-        return 1          # unpriced: available with UNKNOWN survival, not safe
-    if gap < 0:
-        return 0
-    return 1 if gap < SURVIVAL_SAFE else 2
-
-
 TOP_N = 12
 
+LAST_PICK = "THIS IS MY LAST PICK -- there is no later pick of mine to measure to"
 
-def _arithmetic(adp: float | None, next_pick: int | None, gap: float | None) -> str:
+
+def is_last_pick(clock: Mapping[str, Any]) -> bool:
+    """The seat is resolved and holds no pick after this one.
+
+    `survival_horizon` is None for that AND for an unresolved seat, and the two must never be
+    reported as each other. `my_picks_remaining` is None only when the seat is unknown.
+    """
+    return clock.get("survival_horizon") is None and clock.get("my_picks_remaining") is not None
+
+
+def candidate_pool(
+    rows: Sequence[dict[str, Any]], slack_picks: int | None
+) -> list[dict[str, Any]]:
+    """The rows `recommend` and The Call both choose from.
+
+    An unfilled starting slot is a CONSTRAINT only once every remaining pick is committed to
+    one. One function, so the two surfaces cannot read that rule differently.
+    """
+    if slack_picks is not None and slack_picks <= 0:
+        need = [p for p in rows if p["fills_need"]]
+        if need:
+            return need
+    return list(rows)
+
+
+def _arithmetic(
+    adp: float | None, next_pick: int | None, gap: float | None, last_pick: bool
+) -> str:
     """The subtraction, or the specific reason there isn't one.
 
     THE TWO REASONS ARE NOT THE SAME REASON. This used to say "no ADP for this player"
@@ -276,10 +291,12 @@ def _arithmetic(adp: float | None, next_pick: int | None, gap: float | None) -> 
     """
     if gap is not None:
         return f"ADP {adp} - next pick {next_pick} = {gap:+}"
+    if last_pick:
+        return LAST_PICK
     if next_pick is None:
         return ("MY SEAT IS NOT RESOLVED YET, so there is no next pick to subtract from. "
                 "Sleeper does not publish a truthful draft order until the draft opens. "
-                "This row is ordered by board value and roster need only.")
+                "This row is ordered by value only.")
     return "no ADP for this player -- availability unknown, not high"
 
 
@@ -295,13 +312,15 @@ def _why_not(best: Mapping[str, Any], runner: Mapping[str, Any] | None) -> str |
         return None
     line = (f"board #{runner['player'].get('vorp_rank')} against "
             f"#{best['player'].get('vorp_rank')}")
-    if runner["need"] != best["need"]:
-        line += (", and fills less of a roster hole" if runner["need"] < best["need"]
-                 else ", and fills more of a roster hole but costs more value")
-    elif runner["effective"] != best["effective"]:
+    if best["grab_now"] and not runner["grab_now"]:
+        line += ", and is not expected to be gone before my next turn"
+    elif runner["effective"] < best["effective"]:
         line += (f", and scores {runner['effective']:.0f} against "
                  f"{best['effective']:.0f} once the weeks he would actually start, and his "
                  f"bye, are priced in")
+    elif runner["effective"] > best["effective"]:
+        # Only the specialist rule puts a higher score second -- see `recommendation_order`.
+        line += ", and a K or D/ST does not move up on another player's bench discount"
     return line
 
 
@@ -311,99 +330,75 @@ def the_call(
     next_pick: int | None,
     needs: Mapping[str, RosterNeed],
     available_entries: Sequence[Any],
+    last_pick: bool = False,
 ) -> dict[str, Any]:
-    """One named pick from the best ``TOP_N`` PICKABLE candidates, and the runner-up.
+    """One named pick -- `recommend`'s order, minus who can wait -- and the runner-up.
 
     It NEVER invents a candidate and NEVER reorders the board: `vorp_rank` arrives and leaves
-    exactly as the value engine set it. What it chooses is which rows to look at and which
-    one to name.
+    exactly as the value engine set it. *candidates* are `recommend`'s own pool (see
+    `candidate_pool`), and they are walked in `recommendation_order`, so value leads and
+    roster need only matters when the pool has been narrowed to need-fillers.
 
     THE FILTER IS THE FEATURE. A candidate the market says will still be there well after
     my next turn is not a pick, he is a later pick -- unless waiting costs a tier cliff.
 
-    ORDERED BY `effective_score`, NOT BY `vorp_rank`, AND THAT IS THE FIX. Raw board rank
-    was the final key here while `recommend`, reading the same pool, had already moved to
-    the composed scalar. Measured on a reconstruction of the live BoyFun state -- every
-    starting slot filled but K and DEF -- The Call named a second linebacker at board #20
-    over a back at #21, because `need` was 0 for BOTH (the filled `IDP_FLEX` was registered
-    correctly) and rank alone then decided. The linebacker's `marginal_start_factor` was
-    0.05: he could start in approximately no weeks. `recommend` demoted him 379 to 19 on the
-    same data. Need was never the broken term and the top-12 slice held the right answer at
-    position 2; the ordering simply could not see surplus, because the number that prices
-    surplus was dropped when these rows were built.
+    *next_pick* is the pick AFTER the one being made (`survival_horizon`). Measured to the
+    pick being made, "will he last until now" is the question, and the answer is always yes.
+    With *last_pick* there is no later pick, so nobody can wait and nothing is filtered.
 
-    `need` STAYS THE LEADING KEY. It is a different question from value -- "is there a slot
-    only he can fill" -- and `marginal_start_factor` deliberately gives no bonus for filling
-    an empty slot (see `draft/ordering.py`: rewarding emptiness drafts five tight ends and
-    two defences). So the two do not substitute for one another, and the scalar is what
-    breaks ties WITHIN a need tier rather than what replaces it.
+    A player worth nothing over replacement, or one the market never drafts, is not named
+    while anyone with value and a price is pickable: a tier cliff would otherwise exempt a
+    kicker nobody takes from the will-last filter. Rows without `effective_score` were never
+    scored, which is not the same as scoring zero, so this does not apply to them.
     """
-    # SLICED BY THE SAME NUMBER IT IS ORDERED BY, AND ONLY REAL CANDIDATES COUNT AGAINST
-    # THE CAP. This took `candidates[:TOP_N]` -- the top twelve by raw board rank -- which
-    # was coherent only while the sort's last key was also raw board rank. Once the ordering
-    # moved to `effective_score`, slicing by VORP and then ranking by the scalar threw away
-    # exactly the candidates the scalar would have ranked highest.
-    #
-    # MEASURED ON THE PINNED GREEN HOPE BOARD, holding four backs against three RB-startable
-    # slots: this board's top is entirely running backs, so all twelve slice rows were the
-    # same surplus position discounted to 0.1562, the best of them scoring 30.8 -- while
-    # Jaxon Smith-Njigba sat at pool row 28 scoring 78.8 and was never looked at. `recommend`
-    # sorts the whole pool and named him; The Call, on the page beside it, could not see him.
-    # A cap on "the best N candidates" has to mean best BY THE TOOL'S OWN MEASURE, or it is a
-    # filter that silently overrides the ranking it feeds.
-    #
-    # THE ELIGIBILITY TEST RUNS BEFORE THE CAP, NOT AFTER. Filtering afterwards spends the
-    # twelve places on players who are then thrown away: a first attempt at this filled the
-    # slice with deep board rows the market prices fifty picks past my turn, every one of
-    # them dropped by `will_last`, leaving a single eligible candidate and no runner-up at
-    # all. "Best twelve" has to mean twelve things that are actually pickable.
-    #
-    # `vorp_rank` breaks ties so the slice is deterministic, and the board itself is still
-    # never reordered -- this chooses WHICH rows to consider, and `vorp_rank` arrives and
-    # leaves exactly as the value engine set it.
-    ordered = sorted(
-        candidates,
-        key=lambda p: (-float(p.get("effective_score") or 0.0), p["vorp_rank"]),
-    )
-    if not ordered:
+    if not candidates:
         return {"pick": None, "runner_up": None, "considered": 0,
                 "why_none": "no candidates on the board"}
 
-    # `at_a_cliff` rescans the available pool per call, so it is asked only about players
-    # `will_last` has already flagged -- the only ones whose answer can change anything --
-    # and the walk stops as soon as the cap is met. Without both, this is a per-poll scan of
-    # the whole board for every row on it.
-    scored: list[dict[str, Any]] = []
-    skipped: list[dict[str, Any]] = []
-    considered = 0
-    for p in ordered:
-        if len(scored) >= TOP_N:
-            break
-        considered += 1
-        pos = str(p.get("position") or "").upper()
-        gap = survives_by(p.get("adp"), next_pick)
-        # A player the market prices well past my next turn is skipped -- I can have him
-        # later AND someone else now -- unless he is the last man above a cliff, where
-        # waiting costs points rather than just patience.
-        will_last = gap is not None and gap >= SURVIVAL_SAFE
-        cliff = at_a_cliff(available_entries, str(p.get("id")), pos) if will_last else None
-        if will_last and cliff is None:
-            skipped.append({"name": p.get("name"), "survives_by": gap})
-            continue
-        scored.append({
-            "player": p, "position": pos, "survives_by": gap, "cliff": cliff,
-            "eligible": True, "will_last": will_last,
-            "need": _need_score(pos, needs),
-            "confidence": confidence(pos),
-            # Absent means the caller did not attach it. 0.0 then makes every candidate tie
-            # and `vorp_rank` decides, which is the pre-fix behaviour -- and the rendered
-            # `effective_score` field reads 0.0 on every row, so a broken wiring is visible
-            # on the page rather than silent.
-            "effective": float(p.get("effective_score") or 0.0),
-            "urgency": _urgency_tier(gap),
-        })
+    ordered = recommendation_order(
+        [{**p, "grab_now": bool(p.get("grab_now"))} for p in candidates]
+    )
+    has_scores = any(p.get("effective_score") is not None for p in ordered)
 
-    eligible = scored
+    def worth_naming(p: Mapping[str, Any]) -> bool:
+        return not has_scores or (
+            float(p.get("effective_score") or 0.0) > 0 and p.get("adp") is not None
+        )
+
+    def walk(
+        rows: Sequence[Mapping[str, Any]],
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+        """The first TOP_N rows that survive the filter. The cap counts only those: spending
+        it on rows that are then thrown away leaves nothing to choose between."""
+        scored: list[dict[str, Any]] = []
+        skipped: list[dict[str, Any]] = []
+        considered = 0
+        for p in rows:
+            if len(scored) >= TOP_N:
+                break
+            considered += 1
+            pos = str(p.get("position") or "").upper()
+            gap = survives_by(p.get("adp"), next_pick)
+            will_last = gap is not None and gap >= SURVIVAL_SAFE
+            # `at_a_cliff` rescans the available pool, so it is asked only where its answer
+            # can change anything.
+            cliff = at_a_cliff(available_entries, str(p.get("id")), pos) if will_last else None
+            if will_last and cliff is None:
+                skipped.append({"name": p.get("name"), "survives_by": gap})
+                continue
+            scored.append({
+                "player": p, "position": pos, "survives_by": gap, "cliff": cliff,
+                "need": _need_score(pos, needs),
+                "confidence": confidence(pos),
+                "grab_now": p["grab_now"],
+                "effective": float(p.get("effective_score") or 0.0),
+            })
+        return scored, skipped, considered
+
+    eligible, skipped, considered = walk([p for p in ordered if worth_naming(p)])
+    nothing_worth_naming = not eligible
+    if nothing_worth_naming:
+        eligible, skipped, considered = walk(ordered)
     if not eligible:
         return {
             "pick": None, "runner_up": None, "considered": considered,
@@ -412,15 +407,6 @@ def the_call(
                          f"the best available at a position you actually need"),
         }
 
-    # Roster hole first, then URGENCY, then the board's own value. Urgency has to be in
-    # the ORDER and not only in the filter, and that is not a stylistic point: the first
-    # version of this used the horizon purely to prune, and the pre-registered horizon
-    # sensitivity gate caught it -- freezing `next_pick` to a constant produced an
-    # identical Call at all four measured turns, because the top need-filler was eligible
-    # either way. A horizon that only occasionally prunes is a horizon that is not really
-    # being used, which is the "today's recommend with new columns bolted on" failure.
-    eligible.sort(key=lambda s: (-s["need"], s["urgency"], -s["effective"],
-                                 s["player"]["vorp_rank"]))
     best = eligible[0]
     other_pos = next((s for s in eligible[1:] if s["position"] != best["position"]), None)
     runner = eligible[1] if len(eligible) > 1 else None
@@ -436,7 +422,9 @@ def the_call(
             "platform_rank": p.get("platform_rank"),
             "adp": p.get("adp"),
             "survives_by": s["survives_by"],
-            "survival_arithmetic": _arithmetic(p.get("adp"), next_pick, s["survives_by"]),
+            "survival_arithmetic": _arithmetic(
+                p.get("adp"), next_pick, s["survives_by"], last_pick
+            ),
             "survival_confidence": s["confidence"],
             "at_tier_cliff": None if cliff is None else
                 f"{cliff.position}{cliff.after_rank}, {cliff.gap} pts below him",
@@ -477,17 +465,20 @@ def the_call(
         cost = (f"passing {other_pos['player'].get('name')} "
                 f"({other_pos['position']}, board #{other_pos['player'].get('vorp_rank')})")
 
-    if next_pick is None:
-        # Say it once, at the top, rather than leaving the reader to infer it from a row of
-        # nulls. Until the seat resolves this is a value-and-need ranking wearing the name
-        # of an availability one.
+    if nothing_worth_naming:
+        why.insert(0, "nobody pickable has both value over replacement and a market price, "
+                      "so this is simply the first in recommend's order")
+    # Said once, at the top, rather than left to be inferred from a row of nulls.
+    if last_pick:
+        why.insert(0, f"{LAST_PICK}, so nobody is filtered as likely to last")
+    elif next_pick is None:
         why.insert(0, "SEAT UNRESOLVED -- no availability arithmetic yet, "
-                      "this is board value and roster need only")
+                      "this is value only")
 
     return {
         "pick": render(best),
         "runner_up": render(runner),
-        "seat_resolved": next_pick is not None,
+        "seat_resolved": next_pick is not None or last_pick,
         "why_now": "; ".join(why) or "best available among those who will not last",
         "what_it_costs": cost,
         "why_not_the_runner_up": _why_not(best, runner),

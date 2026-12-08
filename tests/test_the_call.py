@@ -26,6 +26,7 @@ from audible.draft.urgency import (
     SURVIVAL_SAFE,
     RosterNeed,
     _need_score,
+    candidate_pool,
     confidence,
     detect_run,
     roster_needs,
@@ -156,13 +157,14 @@ def test_a_quarterback_figure_is_marked_low_confidence() -> None:
     assert out["pick"]["survival_confidence"] == "low"
 
 
-def test_roster_need_is_visible_and_changes_the_call() -> None:
+def test_roster_need_is_visible_and_does_not_reorder_the_call() -> None:
+    """Value first, as `recommend`: an empty slot is reported, not ranked on."""
     cands = [_cand("1", "Best WR", "WR", 1, 50.0), _cand("2", "Good RB", "RB", 2, 50.0)]
     wr_full = {"WR": RosterNeed("WR", 2, 2), "RB": RosterNeed("RB", 2, 0)}
     rb_full = {"WR": RosterNeed("WR", 2, 0), "RB": RosterNeed("RB", 2, 2)}
     a = the_call(cands, next_pick=57, needs=wr_full, available_entries=[])
     b = the_call(cands, next_pick=57, needs=rb_full, available_entries=[])
-    assert a["pick"]["name"] == "Good RB"
+    assert a["pick"]["name"] == "Best WR"
     assert b["pick"]["name"] == "Best WR"
     assert {r["slot"] for r in a["roster_need"]} == {"WR", "RB"}
     # The reason must NOT open with the runner-up's name: the page composes the sentence
@@ -280,8 +282,14 @@ def test_a_dedicated_slot_outranks_a_shared_one() -> None:
 
 def test_the_call_names_a_player_who_can_actually_fill_the_hole() -> None:
     cands = [_cand("1", "A TE", "TE", 1, 40.0), _cand("2", "A LB", "LB", 9, 40.0)]
-    out = the_call(cands, next_pick=57, needs=_needs("IDP_FLEX"), available_entries=[])
+    rows = [c | {"fills_need": c["position"] == "LB"} for c in cands]
+    # Binding only once every remaining pick is committed -- `recommend`'s slack rule.
+    out = the_call(candidate_pool(rows, 0), next_pick=57, needs=_needs("IDP_FLEX"),
+                   available_entries=[])
     assert out["pick"]["name"] == "A LB", "named someone who cannot fill the only open slot"
+    early = the_call(candidate_pool(rows, 3), next_pick=57, needs=_needs("IDP_FLEX"),
+                     available_entries=[])
+    assert early["pick"]["name"] == "A TE"
 
 
 # -- the unresolved seat says which number is missing, and why ---------------------------

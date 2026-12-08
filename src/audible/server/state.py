@@ -799,29 +799,31 @@ def _the_call(service: CockpitService, view: LiveView, base: dict[str, Any]) -> 
     the same lookup-at-the-serving-boundary contract as usage and byes, and the
     `urgency_in_sort` mutation still guards it.
     """
-    from ..draft.urgency import roster_needs, the_call
+    from ..draft.urgency import candidate_pool, is_last_pick, roster_needs, the_call
 
     try:
         entries = service.board.entries if service.board else []
         available = [e for e in entries if e.player_id not in service.session.taken_ids()]
-        # `effective_score` RIDES ALONG, and its absence here was the defect. These rows are
-        # rebuilt by hand from `best_available`, so every field not named is silently
-        # dropped -- and the composed scalar `_score_rows` attached three lines above was one
-        # of them. The Call therefore fell back to raw `vorp_rank` and named a player who
-        # could not start, while `recommend`, reading the same pool, got it right.
+        # These rows are rebuilt by hand from `best_available`, so every field not named is
+        # silently dropped. `vorp`, `grab_now`, `fills_need` and `effective_score` are what
+        # `recommend` filters and orders on; losing one makes the page disagree with it.
         rows = [
             {"id": p["id"], "name": p["name"], "position": p["position"],
              "vorp_rank": p["vorp_rank"], "adp": p.get("adp"),
              "platform_rank": p.get("espn_rank"),
+             "vorp": p.get("vorp"), "grab_now": p["grab_now"],
+             "fills_need": p["fills_need"],
              "effective_score": p.get("effective_score"),
              "marginal_start_factor": p.get("marginal_start_factor"),
              "bye_conflict_penalty": p.get("bye_conflict_penalty"),
              "bye_week": p.get("bye")}
-            for p in base["best_available"]
+            for p in candidate_pool(base["best_available"], base["clock"]["slack_picks"])
         ]
         return the_call(
             rows,
-            next_pick=base["clock"]["my_next_pick"],
+            # The pick AFTER this one: on the clock `my_next_pick` is the current pick.
+            next_pick=base["clock"]["survival_horizon"],
+            last_pick=is_last_pick(base["clock"]),
             needs=roster_needs(base["roster"]["slots"], service.config.slot_eligibility),
             available_entries=available,
         )
