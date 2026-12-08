@@ -18,6 +18,7 @@ num_teams = 10
 # rounds=19 = 12 + 7. The 2026-08-15 note said "the league carries no DEF slot"; that was
 # true when written and is not true now. This is the SECOND time this league's roster has
 # moved under the config, which is why `verify-scoring` runs before every draft.
+# Read again 2026-12-08: same 12 starting slots, BN is now 8.
 starting_slots = ["QB", "RB", "RB", "WR", "WR", "WR", "TE", "FLEX", "SUPER_FLEX", "K", "DEF", "IDP_FLEX"]
 
 median_match = true  # play H2H opponent AND league median
@@ -36,12 +37,12 @@ notes = "Full redraft (max_keepers/draft_rounds treated as vestigial copy artifa
 # if the roster changes again.
 value_metric = "vorp"
 
-# 19 rounds = 12 starters + slots_bn=7, from the live draft settings (2026-09-05).
-draft_rounds = 19
+# 20 rounds = 12 starters + 8 BN in the live `roster_positions` (read 2026-12-08; IR is not drafted).
+draft_rounds = 20
 
 # DELIBERATELY 0, and this is the one place the two leagues' value engines differ.
 #
-# League A really does draft 18 rounds against 11 starting slots (slots_bn=7), so bench
+# League A really does draft 20 rounds against 12 starting slots (8 BN), so bench
 # depth belongs in its baseline too, and its board has the same D/ST-and-K inflation League
 # B had. It is not switched on because the allocation rule, applied here, pushes QB
 # replacement to QB36 -- and this pool holds ~32 real NFL starters, so QB36 projects 36
@@ -77,6 +78,8 @@ IDP_FLEX = ["DL", "LB", "DB"]
 # Re-verified 2026-09-05: idp_sack and idp_int were both HALVED live, 6.0 -> 3.0, since the
 # 2026-08-15 capture. Every other weight still matches. The league is materially less
 # tackle-and-splash-play heavy than the config said, which moves the whole IDP board.
+# Read 2026-12-08 from the live league: seven IDP weights set to match (idp_fum_rec 1.5,
+# idp_int 4, idp_pass_def 2, idp_qb_hit 0, idp_tkl_ast 0.5, idp_tkl_loss 1, idp_tkl_solo 1).
 [scoring]
 blk_kick = 3
 bonus_fd_qb = 0
@@ -107,18 +110,18 @@ fum_rec_td = 6
 idp_blk_kick = 3
 idp_def_td = 6
 idp_ff = 3
-idp_fum_rec = 3
+idp_fum_rec = 1.5
 idp_fum_ret_yd = 0.1
-idp_int = 3
+idp_int = 4
 idp_int_ret_yd = 0.1
-idp_pass_def = 3
-idp_qb_hit = 1
+idp_pass_def = 2
+idp_qb_hit = 0
 idp_sack = 3
 idp_sack_yd = 0.1
 idp_safe = 3
-idp_tkl_ast = 1
-idp_tkl_loss = 2
-idp_tkl_solo = 2
+idp_tkl_ast = 0.5
+idp_tkl_loss = 1
+idp_tkl_solo = 1
 int = 2
 pass_2pt = 2
 pass_int = -2

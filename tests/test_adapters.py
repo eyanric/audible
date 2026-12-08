@@ -199,6 +199,8 @@ def test_round_count_comes_from_the_roster_not_the_keeper_artifact(
     after them is the one number here that is not them.
     """
     starters = list(sleeper_config.starting_slots)
+    # One round behind the live roster, so there is a row for the artifact to leak into.
+    stale = sleeper_config.model_copy(update={"draft_rounds": len(starters) + 7})
     live = {
         "roster_positions": starters + ["BN"] * 8 + ["IR"] * 2,
         "settings": {"num_teams": sleeper_config.num_teams, "draft_rounds": 3},
@@ -206,10 +208,10 @@ def test_round_count_comes_from_the_roster_not_the_keeper_artifact(
     monkeypatch.setattr(SleeperAdapter, "get_league", lambda self, league_id: live)
     with SleeperAdapter() as adapter:
         drift = {name: (c, live_n) for name, c, live_n in adapter.verify_structure(
-            sleeper_config
+            stale
         )}
 
     # starters + 8 bench = 20. Reserve is rostered but never drafted, so it is not a round.
-    assert drift["draft_rounds"] == (sleeper_config.draft_rounds, len(starters) + 8)
+    assert drift["draft_rounds"] == (stale.draft_rounds, len(starters) + 8)
     assert drift["draft_rounds"][1] != 3, "the keeper artifact must never reach the report"
     assert "IR" not in drift and "BN" not in drift

@@ -54,7 +54,7 @@ def test_sleeper_config_matches_hand_won_spec(sleeper_config: LeagueConfig) -> N
         "K": 1, "DEF": 1, "IDP_FLEX": 1,
     }
     assert cfg.slot_eligibility["DEF"] == ("DEF",)
-    assert cfg.draft_rounds == 19  # 12 starters + slots_bn=7
+    assert cfg.draft_rounds == 20  # 12 starters + 8 BN, live 2026-12-08
     assert len(cfg.scoring) == 72
     # the scoring quirks that matter
     assert cfg.scoring["rec"] == 0.5
@@ -62,10 +62,9 @@ def test_sleeper_config_matches_hand_won_spec(sleeper_config: LeagueConfig) -> N
     assert cfg.scoring["rec_40p"] == 1 and cfg.scoring["rush_40p"] == 2  # big-play ON
     assert cfg.scoring["bonus_fd_wr"] == 0  # first-down bonuses OFF
     assert cfg.scoring["fgm_yds"] == 0.1  # distance kicker
-    # Tackle-heavy IDP, but the splash plays are worth HALF what they were: the live league
-    # dropped idp_sack and idp_int from 6.0 to 3.0 between 2026-08-15 and 2026-09-05.
-    assert cfg.scoring["idp_tkl_solo"] == 2
-    assert cfg.scoring["idp_sack"] == 3 and cfg.scoring["idp_int"] == 3
+    # IDP weights as the live league served them on 2026-12-08.
+    assert cfg.scoring["idp_tkl_solo"] == 1
+    assert cfg.scoring["idp_sack"] == 3 and cfg.scoring["idp_int"] == 4
 
 
 def test_positions_are_derived_from_eligibility(sleeper_config: LeagueConfig) -> None:
