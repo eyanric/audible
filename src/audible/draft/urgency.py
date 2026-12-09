@@ -350,9 +350,14 @@ def the_call(
     while anyone with value and a price is pickable: a tier cliff would otherwise exempt a
     kicker nobody takes from the will-last filter. Rows without `effective_score` were never
     scored, which is not the same as scoring zero, so this does not apply to them.
+
+    When everyone with value and a price will last, waiting is no reason to name a player
+    worth nothing, so `recommend`'s first row is named if it has both. Only the first: taking
+    a later valued row would be a ranking neither surface has.
     """
     if not candidates:
         return {"pick": None, "runner_up": None, "considered": 0,
+                "fallback_took_recommend": False,
                 "why_none": "no candidates on the board"}
 
     ordered = recommendation_order(
@@ -364,6 +369,16 @@ def the_call(
         return not has_scores or (
             float(p.get("effective_score") or 0.0) > 0 and p.get("adp") is not None
         )
+
+    def entry(p: Mapping[str, Any], gap: float | None, cliff: Cliff | None) -> dict[str, Any]:
+        pos = str(p.get("position") or "").upper()
+        return {
+            "player": p, "position": pos, "survives_by": gap, "cliff": cliff,
+            "need": _need_score(pos, needs),
+            "confidence": confidence(pos),
+            "grab_now": p["grab_now"],
+            "effective": float(p.get("effective_score") or 0.0),
+        }
 
     def walk(
         rows: Sequence[Mapping[str, Any]],
@@ -386,30 +401,38 @@ def the_call(
             if will_last and cliff is None:
                 skipped.append({"name": p.get("name"), "survives_by": gap})
                 continue
-            scored.append({
-                "player": p, "position": pos, "survives_by": gap, "cliff": cliff,
-                "need": _need_score(pos, needs),
-                "confidence": confidence(pos),
-                "grab_now": p["grab_now"],
-                "effective": float(p.get("effective_score") or 0.0),
-            })
+            scored.append(entry(p, gap, cliff))
         return scored, skipped, considered
 
     eligible, skipped, considered = walk([p for p in ordered if worth_naming(p)])
     nothing_worth_naming = not eligible
     if nothing_worth_naming:
         eligible, skipped, considered = walk(ordered)
-    if not eligible:
+    first = ordered[0]
+    took_recommend = (
+        nothing_worth_naming
+        and float(first.get("effective_score") or 0.0) > 0
+        and first.get("adp") is not None
+    )
+    if not eligible and not took_recommend:
         return {
             "pick": None, "runner_up": None, "considered": considered,
+            "fallback_took_recommend": False,
             "why_none": (f"every one of the {considered} candidates looked at is priced to "
                          f"last past pick {next_pick} and none is at a tier cliff -- take "
                          f"the best available at a position you actually need"),
         }
 
-    best = eligible[0]
-    other_pos = next((s for s in eligible[1:] if s["position"] != best["position"]), None)
-    runner = eligible[1] if len(eligible) > 1 else None
+    if took_recommend:
+        # Priced and not eligible, so the walk over `ordered` skipped this row, and first.
+        best = entry(first, survives_by(first.get("adp"), next_pick), None)
+        skipped = skipped[1:]
+        # What this displaced is the old fallback's pick, whatever its position.
+        runner = other_pos = eligible[0] if eligible else None
+    else:
+        best = eligible[0]
+        other_pos = next((s for s in eligible[1:] if s["position"] != best["position"]), None)
+        runner = eligible[1] if len(eligible) > 1 else None
 
     def render(s: Mapping[str, Any] | None) -> dict[str, Any] | None:
         if s is None:
@@ -445,7 +468,9 @@ def the_call(
         why.append(f"{best['position']} still fills a flex")
     if best["cliff"] is not None:
         why.append(f"last man above a {best['cliff'].gap}-point {best['position']} cliff")
-    if best["survives_by"] is not None and best["survives_by"] < 0:
+    if took_recommend:
+        pass  # A cushion is why a player can wait; it is not a reason to take him now.
+    elif best["survives_by"] is not None and best["survives_by"] < 0:
         why.append(f"the market takes him {abs(best['survives_by'])} picks BEFORE my next turn")
     elif best["survives_by"] is not None:
         why.append(f"only {best['survives_by']} picks of cushion past my next turn")
@@ -465,7 +490,10 @@ def the_call(
         cost = (f"passing {other_pos['player'].get('name')} "
                 f"({other_pos['position']}, board #{other_pos['player'].get('vorp_rank')})")
 
-    if nothing_worth_naming:
+    if took_recommend:
+        why.insert(0, "everyone with value over replacement and a market price is priced to "
+                      "last, so The Call took recommend's pick")
+    elif nothing_worth_naming:
         why.insert(0, "nobody pickable has both value over replacement and a market price, "
                       "so this is simply the first in recommend's order")
     # Said once, at the top, rather than left to be inferred from a row of nulls.
@@ -483,6 +511,7 @@ def the_call(
         "what_it_costs": cost,
         "why_not_the_runner_up": _why_not(best, runner),
         "considered": considered,
+        "fallback_took_recommend": took_recommend,
         # Capped: the walk can pass a long tail of players the market says will keep, and
         # a hundred names is not a reason, it is a wall of text on a sixty-second clock.
         "skipped_as_likely_to_last": skipped[:TOP_N],

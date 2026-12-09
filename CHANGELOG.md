@@ -5,6 +5,12 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-09
+
+### Changed
+
+- When every player with value is priced to last, The Call names `recommend`'s pick if it has value and an ADP, and serves `fallback_took_recommend` (handoff 1505)
+
 ## [0.3.0] - 2026-12-08
 
 - `verify_structure` (ESPN and Sleeper) reports a same-name slot whose `slot_eligibility` differs, and logs the multi-position slots as not checked (handoff 1451).
