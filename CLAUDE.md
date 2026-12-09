@@ -29,7 +29,7 @@ differently in each because each league's exact scoring/structure is modeled as 
   6/10 playoffs at Wk15, FAAB $100. Full redraft (keeper fields are vestigial copy
   artifacts). Quirks encoded: `pass_int = -2`, big-play bonuses ON (`rec_40p`, `rush_40p`,
   `rec_30_39`), first-down bonuses OFF, distance kicker (`fgm_yds = 0.1`), tackle-heavy IDP
-  (`idp_tkl_solo = 2`, `idp_sack = 6`).
+  (`idp_tkl_solo = 1`, `idp_sack = 3`).
 - **League B — ESPN `espn_davis_drive`** (id 6012): 8-team, 1-QB, no IDP (team D/ST only).
   **Target half-PPR**, but the live league is still standard (0 PPR) until the commish
   flips it — the ESPN adapter must verify live `scoring_format` (statId 53 = REC) against
