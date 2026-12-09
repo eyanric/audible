@@ -5,6 +5,8 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 
 ## [Unreleased]
 
+- `verify_structure` checks what FLEX (ESPN and Sleeper) and SUPER_FLEX (Sleeper) accept, from ESPN's POSITION_MAP and Sleeper's help centre; Sleeper IDP_FLEX stays not checked, no source (handoff 1536)
+
 ## [0.3.1] - 2026-12-09
 
 ### Changed

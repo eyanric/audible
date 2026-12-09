@@ -1006,7 +1006,7 @@ class EspnAdapter:
         * ``num_teams``,
         * ``draft_rounds``,
         * ``draft_slot`` -- the seat, pinned against the seat ESPN derives,
-        * ``slot_eligibility`` -- same-name slots only; the rest are logged as not checked.
+        * ``slot_eligibility`` -- same-name and sourced flex slots; the rest are logged.
 
         This is the structural twin of :meth:`verify_scoring`, and it is the check that caught
         League A's June-to-August slot drift -- a config claiming slots the league does not

@@ -60,19 +60,79 @@ def test_a_widened_same_name_slot_is_drift(sleeper_config: LeagueConfig, slot: s
     assert (f"slot_eligibility[{slot}]", f"{own}/{other}", own) in rows
 
 
-def test_multi_position_slots_are_listed_as_not_checked(
+def test_sleeper_flex_outside_its_meaning_is_drift_and_idp_flex_stays_unchecked(
     sleeper_config: LeagueConfig, caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.WARNING):
-        assert _sleeper(_with(sleeper_config, "FLEX", "RB")) == []
-    assert (
-        "not checked: platform meaning not encoded: FLEX, IDP_FLEX, SUPER_FLEX" in caplog.text
-    )
+        rows = _sleeper(_with(sleeper_config, "FLEX", "RB"))
+    assert rows == [("slot_eligibility[FLEX]", "RB", "RB/TE/WR")]
+    assert "not checked: platform meaning not encoded: IDP_FLEX" in caplog.text
+    assert "FLEX, IDP_FLEX" not in caplog.text
+    assert "SUPER_FLEX" not in caplog.text
 
 
-def test_espn_lists_flex_as_not_checked(
+def test_espn_flex_is_checked_and_nothing_is_left_unchecked(
     espn_config: LeagueConfig, caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.WARNING):
         assert _espn(espn_config) == []
-    assert "not checked: platform meaning not encoded: FLEX" in caplog.text
+    assert "not checked" not in caplog.text
+
+
+def test_espn_flex_outside_its_meaning_is_drift(espn_config: LeagueConfig) -> None:
+    assert _espn(_with(espn_config, "FLEX", "RB")) == [
+        ("slot_eligibility[FLEX]", "RB", "RB/TE/WR")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("fixture", "slot", "meaning"),
+    [
+        ("espn_config", "FLEX", {"RB", "WR", "TE"}),
+        ("sleeper_config", "FLEX", {"RB", "WR", "TE"}),
+        ("sleeper_config", "SUPER_FLEX", {"QB", "RB", "WR", "TE"}),
+    ],
+)
+def test_flex_slot_matching_its_meaning_is_not_drift(
+    request: pytest.FixtureRequest, fixture: str, slot: str, meaning: set[str]
+) -> None:
+    cfg: LeagueConfig = request.getfixturevalue(fixture)
+    assert _with(cfg, slot, *sorted(meaning)).eligibility_drift()[0] == []
+
+
+@pytest.mark.parametrize(
+    ("fixture", "slot", "meaning"),
+    [
+        ("espn_config", "FLEX", {"RB", "WR", "TE"}),
+        ("sleeper_config", "FLEX", {"RB", "WR", "TE"}),
+        ("sleeper_config", "SUPER_FLEX", {"QB", "RB", "WR", "TE"}),
+    ],
+)
+def test_flex_slot_missing_or_gaining_a_position_is_drift(
+    request: pytest.FixtureRequest, fixture: str, slot: str, meaning: set[str]
+) -> None:
+    cfg: LeagueConfig = request.getfixturevalue(fixture)
+    expected = "/".join(sorted(meaning))
+    removed = sorted(meaning)[1:]
+    assert _with(cfg, slot, *removed).eligibility_drift()[0] == [
+        (f"slot_eligibility[{slot}]", "/".join(removed), expected)
+    ]
+    added = [*sorted(meaning), "K"]
+    assert _with(cfg, slot, *added).eligibility_drift()[0] == [
+        (f"slot_eligibility[{slot}]", "/".join(added), expected)
+    ]
+
+
+def test_a_slot_sourced_for_one_platform_stays_unchecked_on_the_other(
+    espn_config: LeagueConfig,
+) -> None:
+    cfg = espn_config.model_copy(
+        update={"slot_eligibility": {**espn_config.slot_eligibility, "SUPER_FLEX": ("RB",)}}
+    )
+    assert cfg.eligibility_drift() == ([], ["SUPER_FLEX"])
+
+
+def test_sleeper_idp_flex_is_not_checked(sleeper_config: LeagueConfig) -> None:
+    rows, unchecked = _with(sleeper_config, "IDP_FLEX", "DL").eligibility_drift()
+    assert rows == []
+    assert unchecked == ["IDP_FLEX"]
