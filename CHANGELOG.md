@@ -5,6 +5,8 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 
 ## [Unreleased]
 
+- `docs/STATE.md` rewritten for 0.3.1 and `CLAUDE.md`'s League A IDP quirk line matches `leagues/sleeper_boyfun.toml` (handoff 1533)
+
 ## [0.3.1] - 2026-12-09
 
 ### Changed
