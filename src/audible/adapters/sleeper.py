@@ -291,7 +291,7 @@ class SleeperAdapter:
         * every starting lineup slot,
         * ``num_teams``,
         * ``draft_rounds``,
-        * ``slot_eligibility`` -- same-name slots only; the rest are logged as not checked.
+        * ``slot_eligibility`` -- same-name and sourced flex slots; the rest are logged.
 
         The slot check exists because its absence is exactly how the config came to claim four
         IDP slots and a DEF slot the live league does not have -- which silently corrupts every

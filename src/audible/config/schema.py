@@ -22,13 +22,28 @@ KNOWN_POSITIONS: frozenset[str] = frozenset(
 
 
 # Slots named for one position accept exactly that position on both platforms. Multi-position
-# slots are absent on purpose: neither adapter encodes what the platform lets into them.
+# slots are keyed by platform in FLEX_SLOT_MEANINGS below, because each meaning is sourced
+# for one platform at a time.
 SAME_NAME_SLOTS: dict[str, str] = {p: p for p in KNOWN_POSITIONS} | {"D/ST": "DEF"}
 
 
 class Platform(StrEnum):
     SLEEPER = "sleeper"
     ESPN = "espn"
+
+
+# What each platform lets into a multi-position slot, sourced in handoff 1536 (not from memory):
+#  * ESPN FLEX: espn_api 0.46.0 espn_api/football/constant.py POSITION_MAP line 25,
+#    `23: 'RB/WR/TE'`.
+#  * Sleeper FLEX and SUPER_FLEX: support.sleeper.com article 4172355 ("How can I add additional
+#    roster positions?"): `Flex = WR, RB, or TE`, `Super Flex = QB, WR, RB, or TE`.
+# Sleeper IDP_FLEX is absent on purpose: no public Sleeper page read names its positions, so it
+# stays "not checked" rather than being encoded from memory.
+FLEX_SLOT_MEANINGS: dict[tuple[Platform, str], frozenset[str]] = {
+    (Platform.ESPN, "FLEX"): frozenset({"RB", "WR", "TE"}),
+    (Platform.SLEEPER, "FLEX"): frozenset({"RB", "WR", "TE"}),
+    (Platform.SLEEPER, "SUPER_FLEX"): frozenset({"QB", "RB", "WR", "TE"}),
+}
 
 
 class LeagueConfig(BaseModel):
@@ -206,10 +221,15 @@ class LeagueConfig(BaseModel):
         unchecked: list[str] = []
         for slot, eligible in sorted(self.slot_eligibility.items()):
             position = SAME_NAME_SLOTS.get(slot)
-            if position is None:
+            meaning = FLEX_SLOT_MEANINGS.get((self.platform, slot))
+            if position is not None:
+                meaning = frozenset({position})
+            if meaning is None:
                 unchecked.append(slot)
-            elif set(eligible) != {position}:
-                drift.append((f"slot_eligibility[{slot}]", "/".join(eligible), position))
+            elif frozenset(eligible) != meaning:
+                drift.append(
+                    (f"slot_eligibility[{slot}]", "/".join(eligible), "/".join(sorted(meaning)))
+                )
         return drift, unchecked
 
     def scoring_for(self, position: str) -> dict[str, float]:
