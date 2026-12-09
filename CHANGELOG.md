@@ -5,6 +5,8 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
 - `verify_structure` checks what FLEX (ESPN and Sleeper) and SUPER_FLEX (Sleeper) accept, from ESPN's POSITION_MAP and Sleeper's help centre; Sleeper IDP_FLEX stays not checked, no source (handoff 1536)
 - `docs/STATE.md` rewritten for 0.3.1 and `CLAUDE.md`'s League A IDP quirk line matches `leagues/sleeper_boyfun.toml` (handoff 1533)
 

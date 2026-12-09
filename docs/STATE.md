@@ -14,10 +14,10 @@ Rules for editing:
 - A line about Haven, the cluster or a live platform that the writer could not check says
   "not checked since <date>" and is never asserted as current.
 
-Last rewritten **2026-12-09 (UTC)**, at release 0.3.1 (`f81ce50`), by handoff 1533. Every fact
+Last rewritten **2026-12-09 (UTC)**, at release 0.3.1 (`f81ce50`), by handoff 1533; the version is 0.4.0 since handoff 1538. Every fact
 below was read from a file in the repo that day, except the lines marked "not checked since".
-Suite on that tree, run in a clean clone with the ESPN and MCP variables unset:
-**618 passed, 2 skipped, 1 xfailed** (`uv run --no-sync python -m pytest -q`).
+Suite on the 0.4.0 tree, run in a clean clone with the ESPN and MCP variables unset:
+**627 passed, 3 skipped** (630 tests) (`uv run --no-sync python -m pytest -q`).
 
 ---
 
@@ -155,8 +155,8 @@ wall clock against `draft_starts_at` (`draft/service.py`, `3263084`). A league w
 `verify-scoring <league>` exits 0 faithful, 1 on drift, 2 when the two round derivations disagree. It
 compares scoring, `num_teams`, `draft_rounds`, `draft_slot` and `slot_eligibility`. Only a value that is
 **present and different** is drift: a stat ESPN does not list and an absent config key both read 0.0.
-Slot eligibility is compared for same-name slots only; FLEX, SUPER_FLEX and IDP_FLEX are logged "not
-checked" (see Open). It needs live access, so it does not run offline; the 2026-12-09 rewrite did not run
+Slot eligibility is compared for same-name slots and for FLEX (ESPN and Sleeper) and SUPER_FLEX
+(Sleeper) against quoted platform sources; Sleeper IDP_FLEX is logged "not checked" (see Open). It needs live access, so it does not run offline; the 2026-12-09 rewrite did not run
 it against a live league.
 
 ---
@@ -334,9 +334,8 @@ Nothing here is urgent: all four 2026 drafts are over.
 
 3. **`survival()` at back-to-back turns** (above). Feature: plan a wheel pair together
    (`draft/live.py`). Seat 8 in Davis Drive has it at every turn; seat 6 in Green Hope never does.
-4. **FLEX, SUPER_FLEX and IDP_FLEX eligibility is not checked against the platforms**
-   (`adapters/espn.py:1070`, `adapters/sleeper.py:344` log them "not checked"). The committed configs are
-   not known to be wrong.
+4. **Sleeper IDP_FLEX eligibility is not checked against the platform** (no public source;
+   `adapters/sleeper.py:344` logs it "not checked"). The committed config is not known to be wrong.
 5. **Where `recommend` is also worth zero, The Call still names a zero-value player** (5 Davis Drive turns,
    6 BoyFun turns; 0.3.1 notes).
 6. **Set `draft_starts_at` with each 2027 draft date** (above).
