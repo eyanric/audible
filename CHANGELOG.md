@@ -5,6 +5,17 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-12
+
+### Added
+
+- Planner spike proposal for v0.5.0 (S-plan) (story 20020)
+- A VERSION file, checked against the other three version places
+
+### Changed
+
+- Releases are now tagged and published by Haven's lane controller
+
 ## [0.4.0] - 2026-12-09
 
 - `verify_structure` checks what FLEX (ESPN and Sleeper) and SUPER_FLEX (Sleeper) accept, from ESPN's POSITION_MAP and Sleeper's help centre; Sleeper IDP_FLEX stays not checked, no source (handoff 1536)
