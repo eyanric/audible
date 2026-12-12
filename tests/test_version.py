@@ -13,13 +13,14 @@ def _version() -> str:
     return tomllib.loads(_read("pyproject.toml"))["project"]["version"]
 
 
-def test_the_three_version_places_agree():
+def test_the_four_version_places_agree():
     locked = [p for p in tomllib.loads(_read("uv.lock"))["package"] if p["name"] == "audible"]
     found = re.search(r'^__version__ = "([^"]+)"', _read("src/audible/__init__.py"), re.M)
 
     assert found is not None
     assert [p["version"] for p in locked] == [_version()]
     assert found.group(1) == _version()
+    assert _read("VERSION").strip() == _version()
 
 
 def test_the_newest_changelog_section_is_this_version():
