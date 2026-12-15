@@ -11,12 +11,12 @@ for current status and open items.
 
 ## Leagues
 
-| config | platform, id | shape |
+| config | platform | shape |
 |---|---|---|
-| `sleeper_boyfun` | Sleeper `1361543954771738624` | 10 teams, half-PPR, superflex, IDP |
-| `espn_danger_zone` | ESPN `485267278` | 10 teams, full PPR |
-| `espn_davis_drive` | ESPN `6012` | 8 teams, 1-QB, half-PPR for WR/TE |
-| `espn_green_hope` | ESPN `73131979` | 8 teams, 1-QB, standard scoring (no PPR) |
+| `sleeper_boyfun` | Sleeper | 10 teams, half-PPR, superflex, IDP |
+| `espn_danger_zone` | ESPN | 10 teams, full PPR |
+| `espn_davis_drive` | ESPN | 8 teams, 1-QB, half-PPR for WR/TE |
+| `espn_green_hope` | ESPN | 8 teams, 1-QB, standard scoring (no PPR) |
 
 Details and verified platform facts are in [docs/STATE.md](docs/STATE.md).
 
@@ -44,16 +44,17 @@ uv run audible serve --league sleeper_boyfun            # cockpit on 127.0.0.1:8
 uv run audible serve --league sleeper_boyfun --port 8081 --host 0.0.0.0
 ```
 
-`serve` shows one league at a time. It serves `/` (the cockpit), `/api/state`, `/healthz`
-(200 when the board is ready, 503 while it is not) and the MCP endpoint at `/mcp`.
+`serve` shows one league at a time. It serves `/` (the cockpit), `/api/state`, `POST /api/taken` and
+`POST /api/taken/undo`, `/healthz` (200 when the board is ready, 503 while it is not) and the MCP endpoint at `/mcp`.
 
 The `Dockerfile` builds one image, run as user `audible` on port 8080, whose default command is
 `audible serve --league sleeper_boyfun --host 0.0.0.0 --port 8080`. Override the command to
 serve another league. `leagues/` is copied into the image, so a new league file needs a new
 image. `data/cache` inside the container holds the board cache and draft state.
-`.github/workflows/image.yml` builds it on pull requests that touch the build inputs, and on
-pushes to `main` publishes `ghcr.io/eyanric/audible` tagged `sha-<commit>` and `latest`, then
-boots it and checks `/healthz` and `/`.
+`.github/workflows/image.yml` builds it on pull requests that touch the build inputs and boots
+that local build to check `/healthz` and `/`. On pushes to `main` it also publishes
+`ghcr.io/eyanric/audible` tagged `sha-<commit>` and `latest`, and boots the published image
+with the same checks.
 
 ### Commands
 
