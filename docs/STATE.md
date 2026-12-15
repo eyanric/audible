@@ -14,10 +14,13 @@ Rules for editing:
 - A line about Haven, the cluster or a live platform that the writer could not check says
   "not checked since <date>" and is never asserted as current.
 
-Last rewritten **2026-12-09 (UTC)**, at release 0.3.1 (`f81ce50`), by handoff 1533; the version is 0.4.0 since handoff 1538. Every fact
-below was read from a file in the repo that day, except the lines marked "not checked since".
-Suite on the 0.4.0 tree, run in a clean clone with the ESPN and MCP variables unset:
-**627 passed, 3 skipped** (630 tests) (`uv run --no-sync python -m pytest -q`).
+Last rewritten **2026-12-15 (UTC)**, at release 0.4.1, by the docs job for story 20268. Every fact
+below was read from a file in the repo that day or carried forward from the 2026-12-09 rewrite; carried
+facts keep their own dates. On this tree (Debian 12, CPython 3.12, no Chromium installed) `uv run pytest`
+without `tests/test_ui_desktop.py` and the one CDP test in `tests/test_linux_ports.py` gave
+**591 passed, 1 skipped, 1 xfailed**; those browser tests fail here for want of Chromium, so the
+full-suite figure is the controller's. `uv run audible verify-scoring sleeper_boyfun` read the live
+Sleeper league on 2026-12-15 and reported scoring (72 keys) and structure faithful.
 
 ---
 
@@ -26,7 +29,7 @@ Suite on the 0.4.0 tree, run in a clean clone with the ESPN and MCP variables un
 No draft is pending: all four 2026 drafts are over. The next time a draft screen can matter is the
 2027 drafts; the only thing that can change an in-season week is League A's config.
 
-Shipped since the last rewrite (details in `CHANGELOG.md` and `docs/release-notes/`):
+Shipped (details in `CHANGELOG.md` and `docs/release-notes/`):
 
 - **0.2.0** Linux-ready; versioning files.
 - **0.3.0** The Call ranks value first, in `recommend`'s own order. The Call, `survives_by` and
@@ -35,6 +38,14 @@ Shipped since the last rewrite (details in `CHANGELOG.md` and `docs/release-note
   same-name slot eligibility. `SPECIALIST_GAP` quotes measured figures.
 - **0.3.1** When every player with value is priced to last, The Call names `recommend`'s pick if it has
   value and an ADP (`fallback_took_recommend`). Eric chose this on 2026-12-08.
+
+- **0.4.0** `verify_structure` checks FLEX (ESPN, Sleeper) and SUPER_FLEX (Sleeper) eligibility against quoted
+  platform sources; STATE.md rewritten.
+- **0.4.1** Releases are tagged and published by Haven's lane controller; a `VERSION` file joins the version
+  checks; the planner spike proposal for v0.5.0 (`docs/proposals/`).
+
+News: `docs/pitches/news-decisions.md` is approved (2026-12-13) and says no Audible build this season; the news
+arm joins the 2027 lineup build. The existing pipeline (`src/audible/news/`) stays display-only.
 
 The Call and `recommend` still differ at a few turns (dry run on the pinned boards, 0.3.1 gate F3:
 Davis Drive 3 of 128, Green Hope 4 of 128, BoyFun 30 of 200). They share the effective score; `recommend`
@@ -74,8 +85,9 @@ order on 2026-09-07 (seat 1 -> 6) and only that check noticed. Danger Zone's pin
 detector needs an anchor that does not ride ESPN's response. Set it, with an explicit UTC offset, for
 every league's 2027 draft. Green Hope's value is a past instant kept as the regression's coordinate.
 
-`.env` key names: `ESPN_SWID`, `ESPN_S2`, `ESPN_SWID_ESPN2`, `ESPN_S2_ESPN2`, `ANTHROPIC_API_KEY`
-(vestigial, there will never be one), `MCP_AUTH_TOKEN`.
+`.env` key names (`.env.example`): `ESPN_SWID`, `ESPN_S2`, `ESPN_SWID_ESPN2`, `ESPN_S2_ESPN2`, `MCP_AUTH_TOKEN`
+(leave empty; the public route is gated elsewhere). There is no model API key and there will not be one.
+Other variables the code reads: `AUDIBLE_ESPN_NAME_MATCH`, `AUDIBLE_NEWS_POLL`, `AUDIBLE_NEWS_DIR`.
 
 ---
 
@@ -205,7 +217,7 @@ A fresh pod reports `mixed`; `refresh-data` changes nothing because it runs in a
 ## Haven and the cluster: not checked since 2026-09-06
 
 This job cannot reach Haven. These were true on the dates given and are not asserted now.
-Runbooks live in Haven (`docs/runbooks.md`).
+The draft-night runbook lives in Haven (`docs/runbooks.md`). Code jobs for this repo run as lane jobs on Haven since 2026-12-10; the lane controller merges to `main` and a release entry tags it (`docs/releasing.md`).
 
 - Per-league cockpits at `.111` (BoyFun), `.112` (Danger Zone), `.113` (Green Hope; PR open on
   2026-09-06); `.110` was stuck (the Cilium announcer never picked it up). Not checked since 2026-09-06.
@@ -292,7 +304,7 @@ and dropped `effective_score`.
 `recommend` answers "who is best among those who will not survive to my next turn?" using
 `survives_by = ADP - next_pick`, shown as that subtraction. It does not call `live.survival()`, which
 returns 1.0 for everyone when `opponent_picks` is 0 (`if not opponent_picks: return 1.0`,
-`draft/live.py:205-207`). That is literally true with no rival pick between two of mine; planning the pair
+`draft/live.py:206-207`). That is literally true with no rival pick between two of mine; planning the pair
 together is a missing feature, not a bug, and `draft/urgency.py` bypasses it with visible subtraction.
 ADP is the primary quantity because it has full coverage (ESPN's displayed rank covered 57 of the board's
 top 200 when measured); every QB, TE, K and DEF figure is marked `survival_confidence: "low"`.
@@ -324,9 +336,9 @@ Nothing here is urgent: all four 2026 drafts are over.
 
 1. **`median_match`**: the config says `true` (`leagues/sleeper_boyfun.toml:24`), the live league's
    `league_average_match` was recorded as 0, and `tests/fixtures/sleeper_league.json` still holds 1. Set it
-   false or delete the field. It touches one CLI print line (`cli.py:50`), `config/schema.py:67` if
+   false or delete the field. It touches one CLI print line (`cli.py:50`), `config/schema.py:82` if
    deleted, and no number. Read the live value first.
-2. **The backup-QB factor of 0.05** (`draft/ordering.py:92,158-161`): in all three ESPN leagues a second and
+2. **The backup-QB factor of 0.05** (`draft/ordering.py:92,161`, `UNSTARTABLE_FACTOR`): in all three ESPN leagues a second and
    third QB count 0.05 of their value; in superflex League A the second QB is 1.0 and the third 0.1719 (1438's
    measurement). Whether 0.05 is right is his call; no change is proposed.
 
@@ -344,9 +356,13 @@ Nothing here is urgent: all four 2026 drafts are over.
    0.3.0 notes recorded it; not re-read since).
 9. **1472's BoyFun gate figures were measured before 1452's scoring and round change** and not measured
    again (0.3.0 notes).
-10. **No Linux run and no live draft check were made for 0.3.0 or 0.3.1.** The base of the lanes' tools
-    image is not known; Audible's own `Dockerfile` runs Debian bookworm, whose package names differ from
-    the Ubuntu 24.04 names in `docs/release-notes/v0.2.0.md`.
+10. **No live draft check was made for 0.3.0 to 0.4.1.** The 2026-12-15 Linux run above (Debian 12, the Dockerfile's
+    base family) passed offline tests apart from the browser tests, which need
+    `uv run playwright install --with-deps chromium`. `docs/release-notes/v0.2.0.md` lists Ubuntu 24.04
+    package names; the lanes' tools image base is not known.
 11. **Haven items** (the section above): not checked since 2026-09-02 to 2026-09-06.
 12. **`tests/test_ui_desktop.py::test_best_available_does_not_move_when_the_grab_list_empties`** was an
     intermittent Playwright layout-timing flake on 2026-09-06; it did not fail in the 2026-12-09 run.
+13. **Two `sim/test_g_call.py` gates are red on 0.4.1** (`test_the_call_looks_past_a_slice_full_of_one_surplus_position`,
+    `test_the_call_still_agrees_with_recommend_when_the_answer_is_deep`, run 2026-12-15 with `-m slow`; see
+    `sim/README.md`). They predate 0.3.0's value-first Call; whether the gates or the engine change is undecided.

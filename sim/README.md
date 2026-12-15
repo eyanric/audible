@@ -1,7 +1,25 @@
 # `sim/` — defect reproduction gates
 
-**These gates were RED on purpose. Four are now green, and that is the deliverable changing
-hands rather than the rules changing.**
+`sim/` holds offline gates that reproduce defects in the draft engine from hand-built states, plus
+the simulation and projection-accuracy work (B-series, S7) built on pinned data. It is not
+installed in the Docker image and is not in the default `uv run pytest` run.
+
+**Status on 2026-12-15 (clean checkout, no pinned data).** `uv run python -m pytest sim -m slow`
+gave 104 failed, 279 passed, 295 skipped, 9 errors in 26 s. Two causes:
+
+- **Missing pinned inputs.** The B-series and room gates (`test_g_b8.py`, `test_g_b9.py`,
+  `test_g_b10.py`, `test_g_b15.py`, `test_g_room.py`, parts of `test_g_b5.py`, `test_g_b6.py`,
+  `test_g_runner.py`) read files such as `nflverse/player_stats_2019.parquet` from `data/sim-cache`
+  or `data/cache`, which are git-ignored and absent from a fresh clone. They fail with
+  `FileNotFoundError`; that is a missing input, not a verdict. Subscription CSVs are never committed
+  (see `sim/data/ffa/README.md`).
+- **Two G-CALL gates are red on the current tree:**
+  `test_the_call_looks_past_a_slice_full_of_one_surplus_position` and
+  `test_the_call_still_agrees_with_recommend_when_the_answer_is_deep`. Release 0.3.0 made The Call
+  rank value first (`CHANGELOG.md`), which is the ordering these two assert against. Whether the gates
+  or the engine should change is not decided here; see `docs/STATE.md`.
+
+The gates for G-OCC, G-NEED and G-BYE passed in that run.
 
 Defects were found by a human noticing a bad recommendation mid-draft, across three drafts.
 This package reproduces them offline, deterministically, from hand-built board and roster
@@ -40,7 +58,7 @@ finding. `recommend` sorted by `(not grab_now, vorp_rank, not fills_need)` and `
 a **unique** integer, so the third key was never compared. Hold the board fixed and flip the
 roster from thin-at-RB to thin-at-WR: the answer did not change.
 
-**G-CALL** — GREEN since `audible#61`. The same class of defect on the OTHER surface, and the
+**G-CALL** — was GREEN since `audible#61`; two of its gates are red on 0.4.1 (see Status above). The same class of defect on the OTHER surface, and the
 one Eric actually reads. `recommend` is an MCP tool; the cockpit page renders `the_call`.
 `audible#60` moved `recommend` to the composed `effective_score` scalar and left The Call
 sorting by raw `vorp_rank`, because `server/state.py::_the_call` rebuilds its candidate rows
@@ -94,6 +112,15 @@ effective_score -> the one scalar both surfaces order by.
 - Use `harness.current_pick_after` rather than a hand-counted pick number. Passing more player
   ids than the seat owns by `current_pick` silently leaves the surplus ON THE BOARD, and the
   gate then measures a roster it did not build.
+
+## Other entry points
+
+`uv run --extra nflverse python -m sim run --config sim/configs/<name>.toml [--resume]` runs a
+configured simulation (`python -m sim` prints its usage). Configs are in `sim/configs/`, run
+outputs and write-ups in `sim/runs/`, and the module docstrings (`runner.py`, `ffa.py`, `ffc.py`,
+`mfl.py`, `weekly.py`, `s7_weekly.py`, `search.py`) say what each part does. `sim/__init__.py`
+points the cache at `data/sim-cache` so a run cannot write to the cockpit's `data/cache`. Not run
+in this rewrite: `run` and `room`, which need the pinned data.
 
 ## `probe.py`
 
