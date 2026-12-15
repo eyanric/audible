@@ -13,7 +13,7 @@ The version lives in four places, and `tests/test_version.py` checks that they a
 - `uv.lock` (the `audible` entry)
 - `VERSION` (read by Haven's publisher at the release commit)
 
-The same test also checks that the newest dated section of `CHANGELOG.md` is this version.
+The same test also checks that the newest dated section of `CHANGELOG.md` is this version and that `docs/release-notes/vX.Y.Z.md` exists for it.
 
 ## Steps for a release commit
 
@@ -49,13 +49,13 @@ digest is kept beside a new one, never overwritten: a rollback target must still
 
 | digest | what it was |
 |---|---|
-| `sha256:d3cdb2a101aaddfb88515956e93163d2f7bfa106273dd5da6e688d67339be570` | `main` @ `39a13f3`, the known-good pin in `scripts/draft-day.cmd`; predates the pre-draft sprint (replacement-level fix, scoring guards, phone-drivable cockpit) |
+| `sha256:d3cdb2a101aaddfb88515956e93163d2f7bfa106273dd5da6e688d67339be570` | `main` @ `39a13f3`, the digest the old Docker launcher in `scripts/draft-day.cmd` pinned (that launcher now runs from source); it predates the pre-draft sprint (replacement-level fix, scoring guards, phone-drivable cockpit), so it is not a safe rollback target |
 | `sha256:803a9fd04c6cb2f10381dc9c3e69986d9d7adb9b9bd3a447091f429ebd17969f` | `main` @ `d01332a`, every fix through PR #28 |
 | `sha256:3814af139b68db35e5be672988378386564533c77221402e8aca5c4b1b87e3ad` | `main` @ `1d5096b`, the first image that resolves the draft seat from config with no network (seat-8 pin, SEAT DRIFT guard) |
 
 Renovate in `eyanric/haven` moves the cluster's digest on every push to `main`, so a digest
 written down goes stale. What the cluster runs is in `kubernetes/apps/audible/deployment.yaml`
-on `haven@main`; this was not checked in this rewrite. The draft-night runbook is in `eyanric/haven`
+on `haven@main`; this was not checked in this rewrite, and Renovate behaviour has not been checked since 2026-09-05 (see [STATE.md](STATE.md)). The draft-night runbook is in `eyanric/haven`
 ([runbooks.md](runbooks.md)).
 
-No-Docker fallback: `uv run audible serve --league espn_davis_drive`.
+No-Docker fallback: `uv run --extra nflverse audible serve --host 127.0.0.1 --port 8080 --league espn_davis_drive` (as `scripts/draft-day.cmd` runs it).

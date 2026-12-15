@@ -217,7 +217,7 @@ A fresh pod reports `mixed`; `refresh-data` changes nothing because it runs in a
 ## Haven and the cluster: not checked since 2026-09-06
 
 This job cannot reach Haven. These were true on the dates given and are not asserted now.
-The draft-night runbook lives in Haven (`docs/runbooks.md`). Code jobs for this repo run as lane jobs on Haven since 2026-12-10; the lane controller merges to `main` and a release entry tags it (`docs/releasing.md`).
+The draft-night runbook is in `eyanric/haven` at `docs/runbooks/draft-night.md` (this repo's `docs/runbooks.md` points to it). Code jobs for this repo run as lane jobs on Haven since 2026-12-10; the lane controller merges to `main` and a release entry tags it (`docs/releasing.md`).
 
 - Per-league cockpits at `.111` (BoyFun), `.112` (Danger Zone), `.113` (Green Hope; PR open on
   2026-09-06); `.110` was stuck (the Cilium announcer never picked it up). Not checked since 2026-09-06.
@@ -360,7 +360,7 @@ Nothing here is urgent: all four 2026 drafts are over.
     base family) passed offline tests apart from the browser tests, which need
     `uv run playwright install --with-deps chromium`. `docs/release-notes/v0.2.0.md` lists Ubuntu 24.04
     package names; the lanes' tools image base is not known.
-11. **Haven items** (the section above): not checked since 2026-09-02 to 2026-09-06.
+11. **Haven items** (the section above): not checked since 2026-09-06.
 12. **`tests/test_ui_desktop.py::test_best_available_does_not_move_when_the_grab_list_empties`** was an
     intermittent Playwright layout-timing flake on 2026-09-06; it did not fail in the 2026-12-09 run.
 13. **Two `sim/test_g_call.py` gates are red on 0.4.1** (`test_the_call_looks_past_a_slice_full_of_one_surplus_position`,
