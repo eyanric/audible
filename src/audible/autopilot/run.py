@@ -16,6 +16,7 @@ import os
 import sys
 import time
 import traceback
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -246,10 +247,13 @@ class _Run:
 
     def notify(self, config: LeagueConfig, summary: str, lines: list[str], bucket: str) -> None:
         """Print a notice, and POST it to AUDIBLE_NOTIFY_URL if set. Once per text per week."""
+        # The relay drops priority <= 1 as info, so routine notices are 3, never lower.
+        urgent = summary.startswith(("writes stopped:", "error "))
         if self.stop_line is not None and "writes stopped" not in summary:
             summary = f"{summary} (writes stopped: {self.stop_line})"
         text = "\n".join([f"Audible {config.name}: {summary}", "", *lines]).rstrip("\n")
         text = self.console.scrub(text)
+        title = _ascii_title(text.split("\n", 1)[0])
         key = f"{config.key}|{bucket}|{hashlib.sha256(text.encode()).hexdigest()[:16]}"
         if key in self.notified.texts:
             return
@@ -264,7 +268,13 @@ class _Run:
                 client.post(
                     url,
                     content=text.encode("utf-8"),
-                    headers={"Content-Type": "text/plain; charset=utf-8"},
+                    headers={
+                        "Content-Type": "text/plain; charset=utf-8",
+                        # The relay keys a notice by its title; a title-less post would make
+                        # every Audible notice the same condition and drop all but the first.
+                        "X-Title": title,
+                        "X-Priority": "5" if urgent else "3",
+                    },
                 ).raise_for_status()
         except Exception as exc:  # the relay is a courtesy; never fatal, never print its URL
             self.console.warn(f"notify failed: {type(exc).__name__}")
@@ -301,6 +311,12 @@ def _load_schedule(run: _Run, season: int) -> ProSchedule | None:
     for config in refused:
         _notice_401(run, config, None)
     return None
+
+
+def _ascii_title(line: str) -> str:
+    """The notice's first line as an HTTP-header-safe title (ASCII, one line, <= 200 chars)."""
+    folded = unicodedata.normalize("NFKD", line).encode("ascii", "ignore").decode("ascii")
+    return " ".join(folded.split())[:200]
 
 
 def _notice_401(run: _Run, config: LeagueConfig, week: int | None) -> None:
