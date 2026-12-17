@@ -17,6 +17,7 @@ from autopilot_fakes import (
 )
 
 from audible.autopilot.run import LineupOptions, run_lineup
+from audible.autopilot.waiver_run import WaiverOptions, run_waivers
 
 
 @pytest.fixture(autouse=True)
@@ -54,6 +55,20 @@ def run(state_dir: Path) -> Callable[..., int]:
 
     return _run
 
+
+@pytest.fixture
+def waivers(state_dir: Path) -> Callable[..., int]:
+    """``waivers(net, "espn_davis_drive", apply_claims=True)`` -> exit code."""
+
+    def _waivers(
+        net: Net, *leagues: str, apply_claims: bool = False, now: datetime = NOW
+    ) -> int:
+        options = WaiverOptions(
+            leagues=leagues, apply_claims=apply_claims, state_dir=state_dir, now=now
+        )
+        return run_waivers(options, transport=net.espn, notify_transport=net.relay_transport)
+
+    return _waivers
 
 
 @pytest.fixture

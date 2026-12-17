@@ -1,0 +1,373 @@
+{
+ "players": [
+  {
+   "id": 9001,
+   "status": "WAIVERS",
+   "player": {
+    "id": 9001,
+    "fullName": "FA Waiver WR",
+    "defaultPositionId": 3,
+    "proTeamId": 1,
+    "eligibleSlots": [
+     4,
+     23,
+     20,
+     21
+    ],
+    "stats": [
+     {
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 88.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 120.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 15,
+      "appliedTotal": 99.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 16,
+      "appliedTotal": 14.0
+     }
+    ]
+   },
+   "onTeamId": 0
+  },
+  {
+   "id": 9002,
+   "status": "FREEAGENT",
+   "player": {
+    "id": 9002,
+    "fullName": "FA Free RB",
+    "defaultPositionId": 2,
+    "proTeamId": 2,
+    "eligibleSlots": [
+     2,
+     23,
+     20,
+     21
+    ],
+    "stats": [
+     {
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 88.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 120.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 15,
+      "appliedTotal": 99.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 16,
+      "appliedTotal": 9.0
+     }
+    ]
+   },
+   "onTeamId": 0
+  },
+  {
+   "id": 9003,
+   "status": "WAIVERS",
+   "player": {
+    "id": 9003,
+    "fullName": "FA Waiver TE",
+    "defaultPositionId": 4,
+    "proTeamId": 3,
+    "eligibleSlots": [
+     6,
+     23,
+     20,
+     21
+    ],
+    "stats": [
+     {
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 88.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 120.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 15,
+      "appliedTotal": 99.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 16,
+      "appliedTotal": 6.0
+     }
+    ]
+   },
+   "onTeamId": 0
+  },
+  {
+   "id": 9005,
+   "status": "WAIVERS",
+   "player": {
+    "id": 9005,
+    "fullName": "FA Waiver WR Out",
+    "defaultPositionId": 3,
+    "proTeamId": 4,
+    "eligibleSlots": [
+     4,
+     23,
+     20,
+     21
+    ],
+    "stats": [
+     {
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 88.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 120.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 15,
+      "appliedTotal": 99.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 16,
+      "appliedTotal": 20.0
+     }
+    ],
+    "injuryStatus": "OUT"
+   },
+   "onTeamId": 0
+  },
+  {
+   "id": 9007,
+   "status": "WAIVERS",
+   "player": {
+    "id": 9007,
+    "fullName": "FA Waiver WR No Projection",
+    "defaultPositionId": 3,
+    "proTeamId": 5,
+    "eligibleSlots": [
+     4,
+     23,
+     20,
+     21
+    ],
+    "stats": [
+     {
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 88.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 120.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 15,
+      "appliedTotal": 99.0
+     }
+    ]
+   },
+   "onTeamId": 0
+  },
+  {
+   "id": 9008,
+   "status": "ONTEAM",
+   "player": {
+    "id": 9008,
+    "fullName": "Rostered Elsewhere",
+    "defaultPositionId": 3,
+    "proTeamId": 6,
+    "eligibleSlots": [
+     4,
+     23,
+     20,
+     21
+    ],
+    "stats": [
+     {
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 88.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 120.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 15,
+      "appliedTotal": 99.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 16,
+      "appliedTotal": 25.0
+     }
+    ]
+   },
+   "onTeamId": 5
+  },
+  {
+   "id": 9009,
+   "status": "FREEAGENT",
+   "player": {
+    "id": 9009,
+    "fullName": "Claimed By Team 7",
+    "defaultPositionId": 3,
+    "proTeamId": 7,
+    "eligibleSlots": [
+     4,
+     23,
+     20,
+     21
+    ],
+    "stats": [
+     {
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 88.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 120.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 15,
+      "appliedTotal": 99.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 16,
+      "appliedTotal": 25.0
+     }
+    ]
+   },
+   "onTeamId": 7
+  },
+  {
+   "id": 9010,
+   "status": "WAIVERS",
+   "player": {
+    "id": 9010,
+    "fullName": "No Team Field",
+    "defaultPositionId": 3,
+    "proTeamId": 8,
+    "eligibleSlots": [
+     4,
+     23,
+     20,
+     21
+    ],
+    "stats": [
+     {
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 88.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 120.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 15,
+      "appliedTotal": 99.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 16,
+      "appliedTotal": 1.0
+     }
+    ]
+   }
+  }
+ ]
+}
