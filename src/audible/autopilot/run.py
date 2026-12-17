@@ -68,7 +68,7 @@ class LineupOptions:
     now: datetime | None = None
 
 
-class _Console:
+class Console:
     """stdout/stderr that can never carry a cookie: every line is scrubbed first."""
 
     def __init__(self, secrets: list[str]) -> None:
@@ -86,7 +86,7 @@ class _Console:
         print(self.scrub(text), file=sys.stderr)
 
 
-def _secrets_for(configs: list[LeagueConfig]) -> list[str]:
+def secrets_for(configs: list[LeagueConfig]) -> list[str]:
     out: list[str] = []
     for config in configs:
         for name in (config.espn_swid_env, config.espn_s2_env):
@@ -97,7 +97,7 @@ def _secrets_for(configs: list[LeagueConfig]) -> list[str]:
     return out
 
 
-def _iso(ms: int | None) -> str | None:
+def iso_utc(ms: int | None) -> str | None:
     if ms is None:
         return None
     return datetime.fromtimestamp(ms / 1000, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -120,9 +120,9 @@ def slot_name(slot: int) -> str:
 # --- state on disk -----------------------------------------------------------------------
 
 
-def read_stop(state_dir: Path) -> str | None:
-    """First line of the STOP file, or None if writes are allowed."""
-    path = state_dir / "STOP"
+def read_stop(state_dir: Path, name: str = "STOP") -> str | None:
+    """First line of the *name* file (STOP, or STOP-CLAIMS), or None if it is absent."""
+    path = state_dir / name
     if not path.exists():
         return None
     lines = path.read_text(encoding="utf-8").splitlines()
@@ -144,7 +144,7 @@ def write_stop(
 
 
 @dataclass
-class _Notified:
+class Notified:
     """What has already been said this week, so a 15-minute dry run cannot repeat itself."""
 
     path: Path
@@ -152,7 +152,7 @@ class _Notified:
     questionable: set[str] = field(default_factory=set[str])
 
     @classmethod
-    def load(cls, path: Path) -> _Notified:
+    def load(cls, path: Path) -> Notified:
         notified = cls(path)
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
@@ -168,7 +168,9 @@ class _Notified:
         return notified
 
     def save(self) -> None:
-        tmp = self.path.with_suffix(".tmp")
+        # A lineup run and a waiver run may share the state dir: one temp name each (the pid),
+        # so neither can replace the other's half-written file.
+        tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
         tmp.write_text(
             json.dumps({"texts": sorted(self.texts), "questionable": sorted(self.questionable)}),
             encoding="utf-8",
@@ -217,13 +219,13 @@ def _schedule_from_json(raw: object, season: int, now_ms: int) -> ProSchedule | 
 
 
 @dataclass
-class _Run:
+class RunState:
     options: LineupOptions
     now: datetime
     now_ms: int
     configs: list[LeagueConfig]
-    console: _Console
-    notified: _Notified
+    console: Console
+    notified: Notified
     stop_line: str | None
     transport: httpx.BaseTransport | None
     notify_transport: httpx.BaseTransport | None
@@ -248,7 +250,7 @@ class _Run:
     def notify(self, config: LeagueConfig, summary: str, lines: list[str], bucket: str) -> None:
         """Print a notice, and POST it to AUDIBLE_NOTIFY_URL if set. Once per text per week."""
         # The relay drops priority <= 1 as info, so routine notices are 3, never lower.
-        urgent = summary.startswith(("writes stopped:", "error "))
+        urgent = summary.startswith(("writes stopped:", "claim writes stopped:", "error "))
         if self.stop_line is not None and "writes stopped" not in summary:
             summary = f"{summary} (writes stopped: {self.stop_line})"
         text = "\n".join([f"Audible {config.name}: {summary}", "", *lines]).rstrip("\n")
@@ -286,7 +288,7 @@ class _Run:
         return f"iso{iso.year}-{iso.week:02d}"
 
 
-def _load_schedule(run: _Run, season: int) -> ProSchedule | None:
+def load_schedule(run: RunState, season: int) -> ProSchedule | None:
     """Cached pro schedule, or fetched with the first league cookie that works.
 
     Returns None when every league's cookies were refused (each already noticed).
@@ -309,7 +311,7 @@ def _load_schedule(run: _Run, season: int) -> ProSchedule | None:
         path.write_text(json.dumps(_schedule_to_json(schedule, run.now_ms)), encoding="utf-8")
         return schedule
     for config in refused:
-        _notice_401(run, config, None)
+        notice_401(run, config, None)
     return None
 
 
@@ -319,7 +321,7 @@ def _ascii_title(line: str) -> str:
     return " ".join(folded.split())[:200]
 
 
-def _notice_401(run: _Run, config: LeagueConfig, week: int | None) -> None:
+def notice_401(run: RunState, config: LeagueConfig, week: int | None) -> None:
     run.notify(
         config, f"ESPN 401 for {config.key}: renew cookies", [], run.week_bucket(week)
     )
@@ -351,13 +353,13 @@ def run_lineup(
         now = now.replace(tzinfo=UTC)
     options.state_dir.mkdir(parents=True, exist_ok=True)
     news = EspnNewsClient(transport=news_transport)
-    run = _Run(
+    run = RunState(
         options=options,
         now=now,
         now_ms=int(now.timestamp() * 1000),
         configs=configs,
-        console=_Console(_secrets_for(configs)),
-        notified=_Notified.load(options.state_dir / "notified.json"),
+        console=Console(secrets_for(configs)),
+        notified=Notified.load(options.state_dir / "notified.json"),
         stop_line=read_stop(options.state_dir),
         transport=transport,
         notify_transport=notify_transport,
@@ -372,10 +374,10 @@ def run_lineup(
         news.close()
 
 
-def _run_all(run: _Run) -> int:
+def _run_all(run: RunState) -> int:
     for season in sorted({c.season for c in run.configs}):
         try:
-            schedule = _load_schedule(run, season)
+            schedule = load_schedule(run, season)
         except Exception as exc:
             run.console.warn(traceback.format_exc())
             first = next(c for c in run.configs if c.season == season)
@@ -404,7 +406,7 @@ def _run_all(run: _Run) -> int:
         try:
             _run_league(run, config)
         except EspnAuthError:
-            _notice_401(run, config, None)
+            notice_401(run, config, None)
         except Exception as exc:
             run.errors += 1
             run.console.warn(traceback.format_exc())
@@ -428,7 +430,7 @@ def _earliest_moved_kickoff(
     return min(times) if times else None
 
 
-def _run_league(run: _Run, config: LeagueConfig) -> None:
+def _run_league(run: RunState, config: LeagueConfig) -> None:
     adapter = run.adapter(config)
     week = adapter.get_league_week(config)
     nfl_week = week.scoring_period
@@ -443,7 +445,7 @@ def _run_league(run: _Run, config: LeagueConfig) -> None:
     try:
         roster = adapter.get_roster(config, team_id, nfl_week)
     except EspnAuthError:
-        _notice_401(run, config, nfl_week)
+        notice_401(run, config, nfl_week)
         return
     kickoffs = run.schedules[config.season].week_kickoffs(nfl_week)
     result = solve_lineup(roster, week.starting_slot_counts, nfl_week, run.now_ms, kickoffs)
@@ -504,7 +506,7 @@ def _run_league(run: _Run, config: LeagueConfig) -> None:
 
 
 def _question_lines(
-    run: _Run,
+    run: RunState,
     config: LeagueConfig,
     week: int,
     result: LineupResult,
@@ -546,7 +548,7 @@ def _undo_lines(result: LineupResult) -> list[str]:
 
 
 def _apply(
-    run: _Run,
+    run: RunState,
     config: LeagueConfig,
     adapter: EspnAdapter,
     team_id: int,
@@ -580,7 +582,7 @@ def _apply(
 
 
 def _append_log(
-    run: _Run,
+    run: RunState,
     config: LeagueConfig,
     week: int,
     roster: list[RosterEntry],
@@ -591,7 +593,7 @@ def _append_log(
     """One JSON line per rostered player. The 2027 news gate reads these."""
     directory = run.options.state_dir / "log"
     directory.mkdir(parents=True, exist_ok=True)
-    stamp = _iso(run.now_ms)
+    stamp = iso_utc(run.now_ms)
     rows = [
         json.dumps(
             {
@@ -604,7 +606,7 @@ def _append_log(
                 "target_slot": result.targets.get(e.player_id, e.slot),
                 "injury_status": e.injury_status,
                 "projection": e.projection,
-                "kickoff": _iso(kickoff_by_player.get(e.player_id)),
+                "kickoff": iso_utc(kickoff_by_player.get(e.player_id)),
                 "locked": e.player_id in result.locked,
                 "headline": headlines.get(e.player_id),
                 "mode": run.mode,

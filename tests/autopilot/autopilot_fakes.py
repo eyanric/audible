@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -115,6 +116,10 @@ def _entries(payload: dict[str, Any], team_id: int) -> list[dict[str, Any]]:
     return team["roster"]["entries"]
 
 
+def _default_free_agents() -> list[dict[str, Any]]:
+    return load("free_agents.json")["players"]
+
+
 @dataclass
 class FakeLeague:
     league_id: str
@@ -126,6 +131,9 @@ class FakeLeague:
     reject: str | None = None  # None | "league" (401 on league reads) | "all"
     roster_status: int = 200  # status of mRoster reads
     reads: int = 0
+    # waivers: the kona_player_info answer, and how a WAIVER claim POST is answered
+    free_agents: list[dict[str, Any]] = field(default_factory=_default_free_agents)
+    claim_mode: str = "apply"  # apply | html | status409 | noid | raise
 
     def entry(self, pid: int) -> dict[str, Any]:
         return next(e for e in _entries(self.roster, self.team_id) if e["playerId"] == pid)
@@ -205,6 +213,7 @@ class Net:
     relay: list[str] = field(default_factory=list)
     news_calls: list[int] = field(default_factory=list)
     unexpected: list[str] = field(default_factory=list)
+    on_post: Callable[[], None] | None = None  # called as a POST arrives, before it is answered
 
     # -- schedule edits ---------------------------------------------------------------------
     def kickoff(self, team: int, when_ms: int | None, week: int = WEEK) -> Net:
@@ -276,6 +285,18 @@ class Net:
             if league.roster_status != 200:
                 return httpx.Response(league.roster_status, json={})
             return httpx.Response(200, json=copy.deepcopy(league.roster))
+        if views == ["kona_player_info"]:
+            assert url.params.get("scoringPeriodId") == str(WEEK)
+            assert json.loads(request.headers["x-fantasy-filter"]) == {
+                "players": {
+                    "filterStatus": {"value": ["FREEAGENT", "WAIVERS"]},
+                    "limit": 2000,
+                    "offset": 0,
+                    "sortDraftRanks": {"sortPriority": 100, "sortAsc": True, "value": "STANDARD"},
+                }
+            }
+            self.gets.append(f"free_agents:{league.league_id}")
+            return httpx.Response(200, json={"players": copy.deepcopy(league.free_agents)})
         if views == ["mTeam", "mSettings", "mStatus", "mMatchupScore"]:
             self.gets.append(f"week:{league.league_id}")
             return httpx.Response(200, json=copy.deepcopy(league.week))
@@ -294,6 +315,10 @@ class Net:
         ):
             return self._bad(request)
         self.posts.append((str(request.url), body))
+        if self.on_post is not None:
+            self.on_post()
+        if body.get("type") == "WAIVER":
+            return self._claim_answer(league, request)
         if league.write_mode == "raise":
             raise httpx.ReadTimeout("timed out", request=request)
         if league.write_mode == "status409":
@@ -307,6 +332,18 @@ class Net:
                 assert row["lineupSlotId"] == item["fromLineupSlotId"], "from slot is stale"
                 row["lineupSlotId"] = item["toLineupSlotId"]
         return httpx.Response(200, json={"id": "fixture-transaction", "status": "EXECUTED"})
+
+    @staticmethod
+    def _claim_answer(league: FakeLeague, request: httpx.Request) -> httpx.Response:
+        if league.claim_mode == "raise":
+            raise httpx.ReadTimeout("timed out", request=request)
+        if league.claim_mode == "status409":
+            return httpx.Response(409, json={"details": "PLAYER_NOT_AVAILABLE"})
+        if league.claim_mode == "html":
+            return httpx.Response(200, text="<html>ok</html>")
+        if league.claim_mode == "noid":
+            return httpx.Response(200, json={"status": "PENDING"})
+        return httpx.Response(200, json={"id": "claim-4711", "status": "PENDING"})
 
     def _news(self, request: httpx.Request) -> httpx.Response:
         if request.url.host != "site.api.espn.com" or "cookie" in request.headers:

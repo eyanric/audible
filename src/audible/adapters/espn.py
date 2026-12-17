@@ -605,6 +605,130 @@ def build_lineup_body(
     }
 
 
+# --- waivers: the free-agent read and the claim body ---------------------------------------
+# UNPROVEN live (the spike proved only lineup writes and mRoster reads): whether
+# kona_player_info carries this week's projection per player, and the WAIVER body below.
+# Everything here is defensive: a field that is not what we expect skips the player (counted),
+# it never guesses.
+
+FREE_AGENT_STATUSES = frozenset({"FREEAGENT", "WAIVERS"})
+
+
+def free_agent_filter(limit: int = POOL_LIMIT) -> str:
+    """The X-Fantasy-Filter payload for players nobody has rostered (free agents and waivers).
+
+    The same shape as :func:`pool_filter`, which is proven, minus ONTEAM. ``sortDraftRanks``
+    stays for the reason that docstring gives: without it the endpoint answers 200 with an
+    empty list.
+    """
+    return json.dumps(
+        {
+            "players": {
+                "filterStatus": {"value": sorted(FREE_AGENT_STATUSES)},
+                "limit": limit,
+                "offset": 0,
+                "sortDraftRanks": {"sortPriority": 100, "sortAsc": True, "value": RANK_TYPE},
+            }
+        }
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class FreeAgent:
+    """One unrostered player with this week's projection, as the waiver ranking needs him."""
+
+    player_id: int
+    name: str
+    status: str  # "FREEAGENT" (immediate add) or "WAIVERS" (must be claimed)
+    eligible_slots: tuple[int, ...]
+    pro_team_id: int
+    injury_status: str | None
+    position_id: int
+    projection: float  # this week's ESPN projection in league scoring
+
+
+@dataclass(frozen=True, slots=True)
+class FreeAgentPool:
+    """What one free-agent read yielded, with the counts the dry run is there to measure."""
+
+    agents: tuple[FreeAgent, ...]  # unrostered AND carrying this week's projection
+    read: int  # unrostered players seen (status FREEAGENT/WAIVERS, onTeamId 0 or absent)
+    no_projection: int  # of those, skipped for having no projection for this week
+    unreadable: int  # items with no usable player block or id
+
+
+def parse_free_agents(payload: Mapping[str, Any], *, season: int, week: int) -> FreeAgentPool:
+    """``players[]`` of a ``kona_player_info`` read as :class:`FreeAgent` records.
+
+    Only items whose ``status`` is exactly FREEAGENT or WAIVERS and whose ``onTeamId`` is 0 or
+    absent: a rostered player must never become an add candidate, so anything else (a missing
+    status, an unknown one, a team id) is left out and not counted as read.
+    """
+    items = payload.get("players")
+    agents: list[FreeAgent] = []
+    read = no_projection = unreadable = 0
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        status = item.get("status")
+        if status not in FREE_AGENT_STATUSES:
+            continue
+        on_team = item.get("onTeamId")
+        if on_team is not None and _int(on_team) != 0:
+            continue
+        player = item.get("player")
+        if not isinstance(player, dict):
+            unreadable += 1
+            continue
+        pid = _int(player.get("id", item.get("id")))
+        if pid <= 0:
+            unreadable += 1
+            continue
+        read += 1
+        projection = week_projection(player, season, week)
+        if projection is None:
+            no_projection += 1
+            continue
+        injury = player.get("injuryStatus")
+        agents.append(
+            FreeAgent(
+                player_id=pid,
+                name=str(player.get("fullName") or pid),
+                status=str(status),
+                eligible_slots=tuple(
+                    int(s) for s in (player.get("eligibleSlots") or []) if _number(s) is not None
+                ),
+                pro_team_id=_int(player.get("proTeamId")),
+                injury_status=str(injury) if injury else None,
+                position_id=_int(player.get("defaultPositionId")),
+                projection=projection,
+            )
+        )
+    return FreeAgentPool(
+        agents=tuple(agents), read=read, no_projection=no_projection, unreadable=unreadable
+    )
+
+
+def build_waiver_body(
+    *, team_id: int, member_id: str, week: int, add_id: int, drop_id: int
+) -> dict[str, Any]:
+    """The WAIVER claim POST body (UNPROVEN live). One add and one drop, bid 0: his leagues
+    run traditional waivers with no FAAB. ``memberId`` is the SWID; ``isLeagueManager`` false."""
+    return {
+        "isLeagueManager": False,
+        "teamId": team_id,
+        "type": "WAIVER",
+        "memberId": member_id,
+        "scoringPeriodId": week,
+        "executionType": "EXECUTE",
+        "bidAmount": 0,
+        "items": [
+            {"playerId": add_id, "type": "ADD", "toTeamId": team_id},
+            {"playerId": drop_id, "type": "DROP", "fromTeamId": team_id},
+        ],
+    }
+
+
 def parse_headline(payload: object) -> str | None:
     """``feed[0].headline`` of the player-news answer, or None."""
     if not isinstance(payload, dict):
@@ -1501,6 +1625,40 @@ class EspnAdapter:
         resp.raise_for_status()
         return parse_pro_schedule(resp.json(), config.season)
 
+    def get_free_agents(self, config: LeagueConfig, week: int) -> FreeAgentPool:
+        """Every unrostered player ESPN lists for *week*, with this week's projection.
+
+        UNPROVEN live: ``kona_player_info`` is proven for the draft pool, not for this week's
+        projection per free agent. The pool's own counts say how much of it was usable.
+        """
+        resp = self._request(
+            config,
+            ["kona_player_info"],
+            headers={"X-Fantasy-Filter": free_agent_filter()},
+            extra_params=[("scoringPeriodId", str(week))],
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        if not isinstance(payload, dict):
+            raise EspnDataError("ESPN free-agent read was not a JSON object.")
+        return parse_free_agents(payload, season=config.season, week=week)
+
+    def _post_transaction(self, config: LeagueConfig, body: dict[str, Any]) -> httpx.Response:
+        """POST one transaction body to this league's transactions URL. Raw answer returned."""
+        url = (
+            f"{WRITE_BASE}/{config.season}/segments/0/leagues/{config.league_id}/transactions/"
+        )
+        return self._client.post(
+            url,
+            json=body,
+            headers={
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "X-Fantasy-Platform": "espn-fantasy-web",
+                "X-Fantasy-Source": "kona",
+            },
+        )
+
     def post_lineup(
         self, config: LeagueConfig, team_id: int, week: int, items: list[LineupItem]
     ) -> httpx.Response:
@@ -1517,17 +1675,20 @@ class EspnAdapter:
         """
         if not self._swid or not self._espn_s2:
             raise EspnAuthError(_auth_missing(config))
-        url = (
-            f"{WRITE_BASE}/{config.season}/segments/0/leagues/{config.league_id}/transactions/"
-        )
         body = build_lineup_body(team_id=team_id, member_id=self._swid, week=week, items=items)
-        return self._client.post(
-            url,
-            json=body,
-            headers={
-                "Accept": "application/json",
-                "Content-Type": "application/json",
-                "X-Fantasy-Platform": "espn-fantasy-web",
-                "X-Fantasy-Source": "kona",
-            },
+        return self._post_transaction(config, body)
+
+    def post_waiver_claim(
+        self, config: LeagueConfig, team_id: int, week: int, add_id: int, drop_id: int
+    ) -> httpx.Response:
+        """POST one WAIVER claim (add + drop) for *team_id*. Returns the raw answer.
+
+        UNPROVEN live. As with :meth:`post_lineup`, the caller judges the answer and transport
+        errors propagate; ``team_id`` comes from ``espn_my_team_id`` on this league's teams.
+        """
+        if not self._swid or not self._espn_s2:
+            raise EspnAuthError(_auth_missing(config))
+        body = build_waiver_body(
+            team_id=team_id, member_id=self._swid, week=week, add_id=add_id, drop_id=drop_id
         )
+        return self._post_transaction(config, body)

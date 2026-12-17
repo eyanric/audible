@@ -92,20 +92,29 @@ def is_locked(entry: RosterEntry, kickoff_ms: int | None, now_ms: int) -> bool:
     return entry.locked or (kickoff_ms is not None and kickoff_ms <= now_ms + LOCK_LEAD_MS)
 
 
-def unstartable_label(entry: RosterEntry, kickoff_ms: int | None) -> str | None:
-    """Why the guard refuses to start him, or None if he is startable.
+def guard_label(
+    injury_status: str | None, projection: float | None, kickoff_ms: int | None
+) -> str | None:
+    """Why the guard refuses to start a player with these facts, or None if he is startable.
 
-    A D/ST has no ``injuryStatus`` at all, so it is judged only by bye and projection.
+    One rule for rostered players and free agents alike, so a waiver add is judged exactly as
+    the lineup would judge him. A D/ST has no ``injuryStatus`` at all, so it is judged only by
+    bye and projection.
     """
-    if entry.injury_status in UNSTARTABLE_STATUSES:
-        return entry.injury_status
+    if injury_status in UNSTARTABLE_STATUSES:
+        return injury_status
     if kickoff_ms is None:
         return "bye"
-    if entry.projection is None:
+    if projection is None:
         return "no projection"
-    if entry.projection <= 0:
+    if projection <= 0:
         return "projected 0"
     return None
+
+
+def unstartable_label(entry: RosterEntry, kickoff_ms: int | None) -> str | None:
+    """Why the guard refuses to start him, or None if he is startable."""
+    return guard_label(entry.injury_status, entry.projection, kickoff_ms)
 
 
 def effective_hundredths(entry: RosterEntry, label: str | None) -> int:
