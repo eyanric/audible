@@ -1,0 +1,390 @@
+{
+  "id": 2026,
+  "settings": {
+    "proTeams": [
+      {
+        "id": 1,
+        "abbrev": "T01",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15001,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16001,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "abbrev": "T02",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15002,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16002,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 3,
+        "abbrev": "T03",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15003,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16003,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 4,
+        "abbrev": "T04",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15004,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16004,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 5,
+        "abbrev": "T05",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15005,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16005,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 6,
+        "abbrev": "T06",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15006,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16006,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 7,
+        "abbrev": "T07",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15007,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16007,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 8,
+        "abbrev": "T08",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15008,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16008,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 9,
+        "abbrev": "T09",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15009,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16009,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 10,
+        "abbrev": "T10",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15010,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16010,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 11,
+        "abbrev": "T11",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15011,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16011,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 12,
+        "abbrev": "T12",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15012,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16012,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 13,
+        "abbrev": "T13",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15013,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16013,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 14,
+        "abbrev": "T14",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15014,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16014,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 15,
+        "abbrev": "T15",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15015,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16015,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 16,
+        "abbrev": "T16",
+        "byeWeek": 11,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15016,
+              "date": 1797789600000,
+              "scoringPeriodId": 15,
+              "validForLocking": true
+            }
+          ],
+          "16": [
+            {
+              "id": 16016,
+              "date": 1798390800000,
+              "scoringPeriodId": 16,
+              "validForLocking": true
+            }
+          ]
+        }
+      },
+      {
+        "id": 17,
+        "abbrev": "BYE",
+        "byeWeek": 16,
+        "proGamesByScoringPeriod": {
+          "15": [
+            {
+              "id": 15099,
+              "date": 1797789600000,
+              "scoringPeriodId": 15
+            }
+          ],
+          "16": []
+        }
+      }
+    ]
+  }
+}

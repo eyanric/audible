@@ -1,10 +1,12 @@
-"""ESPN adapter -- League B (private league 6012). Read-only, cookie auth, one file.
+"""ESPN adapter -- League B (private league 6012). Cookie auth, one file.
 
 It rides an unofficial API, so everything it touches lives here: when ESPN moves a field,
 this is the only file that changes.
 
   * **Auth** is two browser cookies, ``espn_s2`` and ``SWID`` (braces kept), read from the
-    environment or the repo's ``.env``. Nothing here ever writes to ESPN.
+    environment or the repo's ``.env``. Reads only, with ONE exception:
+    :meth:`EspnAdapter.post_lineup`, the lineup move the autopilot makes for Eric's own
+    team (pitch ``docs/pitches/espn-autopilot.md``). Nothing else here writes to ESPN.
   * **The player pool** comes from the league endpoint under ``view=kona_player_info`` with
     an ``X-Fantasy-Filter`` header. ``sortDraftRanks`` is MANDATORY: without a sort the
     endpoint answers 200 with zero players, which reads downstream as "nobody is available"
@@ -24,6 +26,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -369,6 +372,274 @@ class _PoolEntry:
     espn_points: float
 
 
+# --- the in-season lineup surface (autopilot) ------------------------------------------
+# Everything the lineup picker reads or writes on ESPN lives in this block and in the
+# `EspnAdapter` methods below it, so a changed field is still a one-file fix. Parsers here
+# are pure (payload in, record out) and tested from fixtures; the methods only fetch.
+
+WRITE_BASE = "https://lm-api-writes.fantasy.espn.com/apis/v3/games/ffl/seasons"
+NEWS_URL = "https://site.api.espn.com/apis/fantasy/v2/games/ffl/news/players"
+
+BENCH_LINEUP_SLOT = 20  # football's bench; the baseball client's 16 is football's D/ST
+
+# `lineupSlotCounts` keys that are not starting slots. Bench and IR never demand a starter.
+NON_STARTING_SLOTS = NON_STARTER_LINEUP_SLOTS
+
+# Matchups whose loser is not eliminated from the title race, i.e. where Eric is still
+# playing for something and a lineup write is wanted. Anything else is read-only.
+WRITABLE_PLAYOFF_TIERS = frozenset({"NONE", "WINNERS_BRACKET"})
+
+
+@dataclass(frozen=True, slots=True)
+class LeagueWeek:
+    """The league-level facts a lineup run needs, from one multi-view league read."""
+
+    scoring_period: int  # the NFL week (status.latestScoringPeriod)
+    matchup_period: int  # status.currentMatchupPeriod
+    teams: tuple[dict[str, Any], ...]  # raw, for `espn_my_team_id` (owners live here)
+    schedule: tuple[dict[str, Any], ...]  # raw matchup items
+    slot_counts: dict[int, int]  # every lineupSlotCounts entry, bench and IR included
+    lock_type: str | None  # settings.rosterSettings.lineupLocktimeType
+
+    @property
+    def starting_slot_counts(self) -> dict[int, int]:
+        """Only slots that demand a starter: bench (20), IR (21) and zero counts removed."""
+        return {s: n for s, n in self.slot_counts.items() if n > 0 and s not in NON_STARTING_SLOTS}
+
+    def matchup_tier(self, team_id: int) -> str | None:
+        """``playoffTierType`` of *team_id*'s matchup this matchup period, or None if he has
+        none (a bye, or eliminated): a missing matchup is a different answer from ``"NONE"``."""
+        for item in self.schedule:
+            if _int(item.get("matchupPeriodId")) != self.matchup_period:
+                continue
+            for side in ("home", "away"):
+                team = item.get(side)
+                if isinstance(team, dict) and _int(team.get("teamId")) == team_id:
+                    tier = item.get("playoffTierType")
+                    return str(tier) if tier is not None else ""
+        return None
+
+
+def parse_league_week(payload: Mapping[str, Any]) -> LeagueWeek:
+    """Build a :class:`LeagueWeek` from the league payload; raise if the week is unreadable.
+
+    A week we cannot read must stop the run rather than default to week 0, because every
+    later lookup (projection, kickoff, bye) is keyed on it.
+    """
+    status = payload.get("status")
+    status = status if isinstance(status, dict) else {}
+    scoring = _number(status.get("latestScoringPeriod"))
+    matchup = _number(status.get("currentMatchupPeriod"))
+    if scoring is None or matchup is None:
+        raise EspnDataError("ESPN returned no status.latestScoringPeriod / currentMatchupPeriod.")
+    settings = payload.get("settings")
+    settings = settings if isinstance(settings, dict) else {}
+    roster_settings = settings.get("rosterSettings")
+    roster_settings = roster_settings if isinstance(roster_settings, dict) else {}
+    lock = roster_settings.get("lineupLocktimeType")
+    teams = payload.get("teams")
+    schedule = payload.get("schedule")
+    return LeagueWeek(
+        scoring_period=int(scoring),
+        matchup_period=int(matchup),
+        teams=tuple(t for t in (teams if isinstance(teams, list) else []) if isinstance(t, dict)),
+        schedule=tuple(
+            s for s in (schedule if isinstance(schedule, list) else []) if isinstance(s, dict)
+        ),
+        slot_counts=EspnAdapter._lineup_slot_counts_from(settings),
+        lock_type=str(lock) if lock is not None else None,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class RosterEntry:
+    """One rostered player as the lineup picker needs him, for one scoring period."""
+
+    player_id: int
+    name: str
+    slot: int  # lineupSlotId: a starting slot, 20 bench, 21 IR
+    locked: bool  # playerPoolEntry.lineupLocked
+    eligible_slots: tuple[int, ...]
+    pro_team_id: int
+    injury_status: str | None  # absent on D/STs: no status, never benched for status
+    position_id: int
+    projection: float | None  # this week's ESPN projection in league scoring; None = none
+
+
+def week_projection(player: Mapping[str, Any], season: int, week: int) -> float | None:
+    """This week's ESPN projection (``appliedTotal``, i.e. league scoring), or None.
+
+    The item is statSourceId 1 (projected), statSplitTypeId 1 (a single scoring period), for
+    exactly this season and week. Season totals and other weeks must not stand in for it.
+    """
+    for item in player.get("stats") or []:
+        if not isinstance(item, dict):
+            continue
+        if (
+            _int(item.get("seasonId")) == season
+            and _int(item.get("statSourceId")) == 1
+            and _int(item.get("statSplitTypeId")) == 1
+            and _int(item.get("scoringPeriodId")) == week
+        ):
+            return _number(item.get("appliedTotal"))
+    return None
+
+
+def parse_roster_entries(
+    payload: Mapping[str, Any], team_id: int, *, season: int, week: int
+) -> list[RosterEntry]:
+    """*team_id*'s ``roster.entries[]`` as records. Only that team: never another's roster."""
+    team = next(
+        (
+            t
+            for t in payload.get("teams") or []
+            if isinstance(t, dict) and _int(t.get("id")) == team_id
+        ),
+        None,
+    )
+    if team is None:
+        raise EspnDataError(f"ESPN roster read has no team {team_id}.")
+    entries = (team.get("roster") or {}).get("entries") or []
+    out: list[RosterEntry] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        pool = entry.get("playerPoolEntry") or {}
+        player = pool.get("player") or {}
+        pid = _int(player.get("id", entry.get("playerId")))
+        status = player.get("injuryStatus")
+        out.append(
+            RosterEntry(
+                player_id=pid,
+                name=str(player.get("fullName") or pid),
+                slot=_int(entry.get("lineupSlotId")),
+                locked=bool(pool.get("lineupLocked")),
+                eligible_slots=tuple(
+                    int(s) for s in (player.get("eligibleSlots") or []) if _number(s) is not None
+                ),
+                pro_team_id=_int(player.get("proTeamId")),
+                injury_status=str(status) if status else None,
+                position_id=_int(player.get("defaultPositionId")),
+                projection=week_projection(player, season, week),
+            )
+        )
+    return out
+
+
+@dataclass(frozen=True, slots=True)
+class ProSchedule:
+    """NFL schedule by pro team: kickoff (epoch ms) per scoring period. No game = bye."""
+
+    season: int
+    kickoffs: dict[int, dict[int, int]]  # pro team id -> {scoring period -> kickoff ms}
+
+    def kickoff(self, pro_team_id: int, week: int) -> int | None:
+        """Kickoff of the team's game in *week*, or None (bye, or an unknown team)."""
+        return self.kickoffs.get(pro_team_id, {}).get(week)
+
+    def week_kickoffs(self, week: int) -> dict[int, int | None]:
+        """Pro team id -> kickoff ms or None for *week*, for every known team."""
+        return {team: games.get(week) for team, games in self.kickoffs.items()}
+
+    def all_kickoffs(self) -> list[int]:
+        """Every kickoff in every scoring period, sorted."""
+        return sorted({ms for games in self.kickoffs.values() for ms in games.values()})
+
+
+def parse_pro_schedule(payload: Mapping[str, Any], season: int) -> ProSchedule:
+    """``settings.proTeams[].proGamesByScoringPeriod`` -> :class:`ProSchedule`.
+
+    An empty or missing period is a bye. A payload with no teams raises: an empty schedule
+    would read as "everyone is on bye" and bench the whole roster.
+    """
+    teams = (payload.get("settings") or {}).get("proTeams") or []
+    kickoffs: dict[int, dict[int, int]] = {}
+    for team in teams:
+        if not isinstance(team, dict):
+            continue
+        games: dict[int, int] = {}
+        for period, listing in (team.get("proGamesByScoringPeriod") or {}).items():
+            if not isinstance(listing, list) or not listing or not isinstance(listing[0], dict):
+                continue
+            date = _number(listing[0].get("date"))
+            try:
+                if date is not None:
+                    games[int(period)] = int(date)
+            except ValueError:
+                continue
+        kickoffs[_int(team.get("id"))] = games
+    if not any(kickoffs.values()):
+        raise EspnDataError("ESPN pro schedule has no games; refusing to treat all as bye.")
+    return ProSchedule(season=season, kickoffs=kickoffs)
+
+
+@dataclass(frozen=True, slots=True)
+class LineupItem:
+    """One slot change inside a ROSTER transaction."""
+
+    player_id: int
+    from_slot: int
+    to_slot: int
+
+
+def build_lineup_body(
+    *, team_id: int, member_id: str, week: int, items: list[LineupItem]
+) -> dict[str, Any]:
+    """The POST body. ``memberId`` is the SWID; ``isLeagueManager`` is always false."""
+    return {
+        "isLeagueManager": False,
+        "teamId": team_id,
+        "type": "ROSTER",
+        "memberId": member_id,
+        "scoringPeriodId": week,
+        "executionType": "EXECUTE",
+        "items": [
+            {
+                "playerId": item.player_id,
+                "type": "LINEUP",
+                "fromLineupSlotId": item.from_slot,
+                "toLineupSlotId": item.to_slot,
+            }
+            for item in items
+        ],
+    }
+
+
+def parse_headline(payload: object) -> str | None:
+    """``feed[0].headline`` of the player-news answer, or None."""
+    if not isinstance(payload, dict):
+        return None
+    feed = payload.get("feed")
+    if not isinstance(feed, list) or not feed or not isinstance(feed[0], dict):
+        return None
+    headline = feed[0].get("headline")
+    return headline.strip() if isinstance(headline, str) and headline.strip() else None
+
+
+class EspnNewsClient:
+    """ESPN's player-news endpoint. Own cookie-less client: it answers without cookies, and a
+    news read must never carry (or leak) the account's credentials. Optional by design: every
+    failure is "no headline"."""
+
+    def __init__(
+        self, *, timeout: float = 10.0, transport: httpx.BaseTransport | None = None
+    ) -> None:
+        self._client = httpx.Client(
+            timeout=timeout, headers={"User-Agent": "audible/0.1 (+personal)"}, transport=transport
+        )
+
+    def latest_headline(self, player_id: int) -> str | None:
+        try:
+            resp = self._client.get(NEWS_URL, params={"limit": 1, "playerId": player_id})
+            resp.raise_for_status()
+            return parse_headline(resp.json())
+        except Exception:  # news is garnish; nothing here may fail a run
+            return None
+
+    def close(self) -> None:
+        self._client.close()
+
+
 class EspnAdapter:
     name = "espn"
 
@@ -446,13 +717,19 @@ class EspnAdapter:
         return f"{BASE}/{config.season}/segments/0/leagues/{config.league_id}"
 
     def _request(
-        self, config: LeagueConfig, views: list[str], *, headers: dict[str, str] | None = None
+        self,
+        config: LeagueConfig,
+        views: list[str],
+        *,
+        headers: dict[str, str] | None = None,
+        extra_params: list[tuple[str, str]] | None = None,
     ) -> httpx.Response:
         if not self._swid or not self._espn_s2:
             raise EspnAuthError(_auth_missing(config))
         resp = self._client.get(
             self._league_url(config),
-            params=[("view", view) for view in views],
+            # a tuple, not a list: httpx's param type is covariant only for tuples
+            params=tuple([("view", view) for view in views] + (extra_params or [])),
             headers=headers or {},
         )
         if resp.status_code in (401, 403):
@@ -1173,3 +1450,84 @@ class EspnAdapter:
             if stat_id is not None and int(stat_id) == 53:
                 return self._live_points(item, BUCKET_TO_POSITION_ID[position])
         return None
+
+    # --- in-season lineup surface (autopilot) ---------------------------------------------
+    def get_league_week(self, config: LeagueConfig) -> LeagueWeek:
+        """The NFL week, matchup period, matchups, teams and starting slots in one read.
+
+        One request (mTeam + mSettings + mStatus + mMatchupScore) rather than four: the cron
+        run reads every league every quarter hour on game days.
+        """
+        payload = self._get(config, ["mTeam", "mSettings", "mStatus", "mMatchupScore"])
+        return parse_league_week(payload)
+
+    def get_roster_payload(self, config: LeagueConfig, week: int) -> dict[str, Any]:
+        """``view=mRoster`` for *week*, with a cache buster.
+
+        ``scoringPeriodId`` is what makes ESPN return that week's lineup slots and stats.
+        The ``_`` parameter defeats any intermediary cache: the post-write read-back must see
+        the write, and a stale answer would read as a failed write.
+        """
+        resp = self._request(
+            config,
+            ["mRoster"],
+            extra_params=[("scoringPeriodId", str(week)), ("_", str(time.time_ns()))],
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        if not isinstance(payload, dict):
+            raise EspnDataError("ESPN roster read was not a JSON object.")
+        return payload
+
+    def get_roster(self, config: LeagueConfig, team_id: int, week: int) -> list[RosterEntry]:
+        """*team_id*'s roster for *week*, as records."""
+        return parse_roster_entries(
+            self.get_roster_payload(config, week), team_id, season=config.season, week=week
+        )
+
+    def get_pro_schedule(self, config: LeagueConfig) -> ProSchedule:
+        """Every NFL team's kickoff per scoring period (``view=proTeamSchedules_wl``).
+
+        Kickoff time is what locks a player (ESPN locks per game, ``INDIVIDUAL_GAME``), and a
+        missing game is a bye. It is season-wide, so callers cache it.
+        """
+        if not self._swid or not self._espn_s2:
+            raise EspnAuthError(_auth_missing(config))
+        resp = self._client.get(
+            f"{BASE}/{config.season}", params=[("view", "proTeamSchedules_wl")]
+        )
+        if resp.status_code in (401, 403):
+            raise EspnAuthError(_auth_rejected(config))
+        resp.raise_for_status()
+        return parse_pro_schedule(resp.json(), config.season)
+
+    def post_lineup(
+        self, config: LeagueConfig, team_id: int, week: int, items: list[LineupItem]
+    ) -> httpx.Response:
+        """POST one ROSTER transaction of LINEUP items for *team_id*. Returns the raw answer.
+
+        The caller judges the answer, not this method: any non-2xx or non-JSON reply must stop
+        the autopilot, and mapping a 401 to an auth error here would hide that it came from a
+        WRITE. Transport errors propagate for the same reason.
+
+        Order items moves-to-bench first, as the proven spike did. A two-player swap is proven
+        live; longer or other-slot-pair changes are not (a refusal then stops writes, which is
+        the safe end). ``team_id`` must come from :func:`audible.draft.sync.espn_my_team_id`
+        on this league's own teams, never a list index or a cached value.
+        """
+        if not self._swid or not self._espn_s2:
+            raise EspnAuthError(_auth_missing(config))
+        url = (
+            f"{WRITE_BASE}/{config.season}/segments/0/leagues/{config.league_id}/transactions/"
+        )
+        body = build_lineup_body(team_id=team_id, member_id=self._swid, week=week, items=items)
+        return self._client.post(
+            url,
+            json=body,
+            headers={
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "X-Fantasy-Platform": "espn-fantasy-web",
+                "X-Fantasy-Source": "kona",
+            },
+        )
