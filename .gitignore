@@ -60,3 +60,6 @@ green-hope-*.log
 *-pod.log
 *-pod-prev.log
 *-draft-state.json
+
+# Autopilot runtime state (STOP file, schedule cache, notified.json, status log)
+autopilot-state/

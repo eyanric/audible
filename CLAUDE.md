@@ -15,8 +15,12 @@ differently in each because each league's exact scoring/structure is modeled as 
    does arithmetic** — it reasons over computed numbers and returns judgment.
 3. **Adapter isolation.** Each source sits behind a clean interface in `adapters/`. The ESPN
    adapter rides an unofficial API — keep it a one-file fix when it breaks.
-4. **ToS-clean, read-only.** Sleeper (open), nflverse (open), ESPN (read-only, cookie auth).
-   No writes to any platform. Secrets via `.env`, never committed.
+4. **Writes only where Eric approved them.** Sleeper (open) and nflverse (open) are read-only.
+   ESPN rides its private web API with Eric's cookies: reads, plus lineup moves (and, later,
+   waiver claims) for Eric's own teams only, through `src/audible/autopilot/` (pitch
+   `docs/pitches/espn-autopilot.md`, approved 2026-12-16). ESPN's terms forbid automated
+   access; Eric accepted that risk to his accounts. No other platform write. Secrets via
+   `.env` or the cluster's Secrets, never committed.
 5. **Opportunity over production.** Target volume/role inputs (snaps, routes, targets, air
    yards, red-zone) — they lead the box score and are stickier than past fantasy points.
 6. **Verify before relying.** Confirm exact endpoints/fields/signatures against live

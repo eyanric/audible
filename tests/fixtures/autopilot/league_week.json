@@ -1,0 +1,90 @@
+{
+  "id": 6012,
+  "seasonId": 2026,
+  "scoringPeriodId": 16,
+  "status": {
+    "latestScoringPeriod": 16,
+    "currentMatchupPeriod": 16,
+    "isActive": true
+  },
+  "settings": {
+    "size": 8,
+    "name": "Fixture League",
+    "rosterSettings": {
+      "lineupLocktimeType": "INDIVIDUAL_GAME",
+      "lineupSlotCounts": {
+        "0": 1,
+        "2": 2,
+        "3": 0,
+        "4": 2,
+        "5": 0,
+        "6": 1,
+        "7": 0,
+        "16": 1,
+        "17": 1,
+        "20": 7,
+        "21": 1,
+        "23": 1
+      }
+    }
+  },
+  "teams": [
+    {
+      "id": 2,
+      "abbrev": "FIX",
+      "owners": [
+        "{FIXTURE-SWID-AAAAAAAA-0000-0000-0000-000000000001}"
+      ],
+      "primaryOwner": "{FIXTURE-SWID-AAAAAAAA-0000-0000-0000-000000000001}"
+    },
+    {
+      "id": 5,
+      "abbrev": "OTH",
+      "owners": [
+        "{FIXTURE-SWID-BBBBBBBB-0000-0000-0000-000000000002}"
+      ],
+      "primaryOwner": "{FIXTURE-SWID-BBBBBBBB-0000-0000-0000-000000000002}"
+    }
+  ],
+  "schedule": [
+    {
+      "id": 1,
+      "matchupPeriodId": 15,
+      "playoffTierType": "NONE",
+      "home": {
+        "teamId": 2,
+        "totalPoints": 100.0
+      },
+      "away": {
+        "teamId": 5,
+        "totalPoints": 90.0
+      }
+    },
+    {
+      "id": 2,
+      "matchupPeriodId": 16,
+      "playoffTierType": "NONE",
+      "home": {
+        "teamId": 3,
+        "totalPoints": 0.0
+      },
+      "away": {
+        "teamId": 4,
+        "totalPoints": 0.0
+      }
+    },
+    {
+      "id": 3,
+      "matchupPeriodId": 16,
+      "playoffTierType": "NONE",
+      "home": {
+        "teamId": 5,
+        "totalPoints": 0.0
+      },
+      "away": {
+        "teamId": 2,
+        "totalPoints": 0.0
+      }
+    }
+  ]
+}

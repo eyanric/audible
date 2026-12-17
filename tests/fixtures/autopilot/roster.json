@@ -1,0 +1,1055 @@
+{
+  "id": 6012,
+  "seasonId": 2026,
+  "scoringPeriodId": 16,
+  "teams": [
+    {
+      "id": 5,
+      "roster": {
+        "entries": [
+          {
+            "playerId": 999,
+            "lineupSlotId": 0,
+            "playerPoolEntry": {
+              "id": 999,
+              "lineupLocked": false,
+              "player": {
+                "id": 999,
+                "fullName": "Someone Else's QB",
+                "defaultPositionId": 1,
+                "proTeamId": 1,
+                "eligibleSlots": [
+                  0,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 300.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 330.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 30.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "OUT"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "roster": {
+        "entries": [
+          {
+            "playerId": 101,
+            "lineupSlotId": 0,
+            "playerPoolEntry": {
+              "id": 101,
+              "lineupLocked": false,
+              "player": {
+                "id": 101,
+                "fullName": "Fixture QB One",
+                "defaultPositionId": 1,
+                "proTeamId": 1,
+                "eligibleSlots": [
+                  0,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 200.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 220.00000000000003
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 20.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "ACTIVE"
+              }
+            }
+          },
+          {
+            "playerId": 102,
+            "lineupSlotId": 20,
+            "playerPoolEntry": {
+              "id": 102,
+              "lineupLocked": false,
+              "player": {
+                "id": 102,
+                "fullName": "Fixture QB Two",
+                "defaultPositionId": 1,
+                "proTeamId": 2,
+                "eligibleSlots": [
+                  0,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 150.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 165.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 15.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "ACTIVE"
+              }
+            }
+          },
+          {
+            "playerId": 201,
+            "lineupSlotId": 2,
+            "playerPoolEntry": {
+              "id": 201,
+              "lineupLocked": false,
+              "player": {
+                "id": 201,
+                "fullName": "Fixture RB One",
+                "defaultPositionId": 2,
+                "proTeamId": 3,
+                "eligibleSlots": [
+                  2,
+                  23,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 140.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 154.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 14.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "ACTIVE"
+              }
+            }
+          },
+          {
+            "playerId": 202,
+            "lineupSlotId": 2,
+            "playerPoolEntry": {
+              "id": 202,
+              "lineupLocked": false,
+              "player": {
+                "id": 202,
+                "fullName": "Fixture RB Two",
+                "defaultPositionId": 2,
+                "proTeamId": 4,
+                "eligibleSlots": [
+                  2,
+                  23,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 120.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 132.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 12.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "ACTIVE"
+              }
+            }
+          },
+          {
+            "playerId": 203,
+            "lineupSlotId": 20,
+            "playerPoolEntry": {
+              "id": 203,
+              "lineupLocked": false,
+              "player": {
+                "id": 203,
+                "fullName": "Fixture RB Three",
+                "defaultPositionId": 2,
+                "proTeamId": 5,
+                "eligibleSlots": [
+                  2,
+                  23,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 90.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 99.00000000000001
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 9.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "ACTIVE"
+              }
+            }
+          },
+          {
+            "playerId": 204,
+            "lineupSlotId": 20,
+            "playerPoolEntry": {
+              "id": 204,
+              "lineupLocked": false,
+              "player": {
+                "id": 204,
+                "fullName": "Fixture RB Four",
+                "defaultPositionId": 2,
+                "proTeamId": 6,
+                "eligibleSlots": [
+                  2,
+                  23,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 50.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 55.00000000000001
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 5.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "ACTIVE"
+              }
+            }
+          },
+          {
+            "playerId": 301,
+            "lineupSlotId": 4,
+            "playerPoolEntry": {
+              "id": 301,
+              "lineupLocked": false,
+              "player": {
+                "id": 301,
+                "fullName": "Fixture WR One",
+                "defaultPositionId": 3,
+                "proTeamId": 7,
+                "eligibleSlots": [
+                  4,
+                  23,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 150.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 165.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 15.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "ACTIVE"
+              }
+            }
+          },
+          {
+            "playerId": 302,
+            "lineupSlotId": 4,
+            "playerPoolEntry": {
+              "id": 302,
+              "lineupLocked": false,
+              "player": {
+                "id": 302,
+                "fullName": "Fixture WR Two",
+                "defaultPositionId": 3,
+                "proTeamId": 8,
+                "eligibleSlots": [
+                  4,
+                  23,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 110.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 121.00000000000001
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 11.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "ACTIVE"
+              }
+            }
+          },
+          {
+            "playerId": 303,
+            "lineupSlotId": 23,
+            "playerPoolEntry": {
+              "id": 303,
+              "lineupLocked": false,
+              "player": {
+                "id": 303,
+                "fullName": "Fixture WR Three",
+                "defaultPositionId": 3,
+                "proTeamId": 9,
+                "eligibleSlots": [
+                  4,
+                  23,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 100.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 110.00000000000001
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 10.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "ACTIVE"
+              }
+            }
+          },
+          {
+            "playerId": 304,
+            "lineupSlotId": 20,
+            "playerPoolEntry": {
+              "id": 304,
+              "lineupLocked": false,
+              "player": {
+                "id": 304,
+                "fullName": "Fixture WR Four",
+                "defaultPositionId": 3,
+                "proTeamId": 10,
+                "eligibleSlots": [
+                  4,
+                  23,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 60.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 66.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 6.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "ACTIVE"
+              }
+            }
+          },
+          {
+            "playerId": 401,
+            "lineupSlotId": 6,
+            "playerPoolEntry": {
+              "id": 401,
+              "lineupLocked": false,
+              "player": {
+                "id": 401,
+                "fullName": "Fixture TE One",
+                "defaultPositionId": 4,
+                "proTeamId": 11,
+                "eligibleSlots": [
+                  6,
+                  23,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 90.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 99.00000000000001
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 9.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "ACTIVE"
+              }
+            }
+          },
+          {
+            "playerId": 402,
+            "lineupSlotId": 20,
+            "playerPoolEntry": {
+              "id": 402,
+              "lineupLocked": false,
+              "player": {
+                "id": 402,
+                "fullName": "Fixture TE Two",
+                "defaultPositionId": 4,
+                "proTeamId": 12,
+                "eligibleSlots": [
+                  6,
+                  23,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 40.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 44.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 4.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "ACTIVE"
+              }
+            }
+          },
+          {
+            "playerId": 501,
+            "lineupSlotId": 16,
+            "playerPoolEntry": {
+              "id": 501,
+              "lineupLocked": false,
+              "player": {
+                "id": 501,
+                "fullName": "Fixture D/ST",
+                "defaultPositionId": 16,
+                "proTeamId": 13,
+                "eligibleSlots": [
+                  16,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 70.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 77.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 7.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "playerId": 601,
+            "lineupSlotId": 17,
+            "playerPoolEntry": {
+              "id": 601,
+              "lineupLocked": false,
+              "player": {
+                "id": 601,
+                "fullName": "Fixture K",
+                "defaultPositionId": 5,
+                "proTeamId": 14,
+                "eligibleSlots": [
+                  17,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 80.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 88.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 8.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "ACTIVE"
+              }
+            }
+          },
+          {
+            "playerId": 701,
+            "lineupSlotId": 21,
+            "playerPoolEntry": {
+              "id": 701,
+              "lineupLocked": false,
+              "player": {
+                "id": 701,
+                "fullName": "Fixture WR Injured Reserve",
+                "defaultPositionId": 3,
+                "proTeamId": 15,
+                "eligibleSlots": [
+                  4,
+                  23,
+                  20,
+                  21
+                ],
+                "stats": [
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 200.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 0,
+                    "scoringPeriodId": 0,
+                    "appliedTotal": 220.00000000000003
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 15,
+                    "appliedTotal": 99.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 0,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 0.0
+                  },
+                  {
+                    "seasonId": 2026,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 20.0
+                  },
+                  {
+                    "seasonId": 2025,
+                    "statSourceId": 1,
+                    "statSplitTypeId": 1,
+                    "scoringPeriodId": 16,
+                    "appliedTotal": 77.0
+                  }
+                ],
+                "injuryStatus": "INJURY_RESERVE"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
