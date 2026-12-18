@@ -206,7 +206,7 @@ import statistics as st
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -1320,6 +1320,7 @@ def simulate_draft(
     check_leakage: bool = True,
     chooser: Callable[..., int] | None = None,
     chooser_seat: int | None = None,
+    choosers: Mapping[int, Callable[..., int]] | None = None,
     observer: Callable[[SimPick, int], None] | None = None,
 ) -> tuple[SimPick, ...]:
     """One synthetic draft. Same seed, same board, same fit -> byte-identical picks.
@@ -1354,6 +1355,15 @@ def simulate_draft(
     outside model can follow the draft. Both default to None and the room then behaves exactly
     as B1 validated it.
 
+    SEVERAL SEATS (season-sims job 3). *choosers* maps seat -> chooser, so more than one seat can
+    be driven at once -- an all-Audible league. Each chooser is called only for its own seat, with
+    exactly the arguments the single chooser gets, and under exactly the single chooser's
+    condition: its seat is on the clock and no off-board pick is planned for that overall. The
+    pair ``chooser=f, chooser_seat=s`` is the same thing as ``choosers={s: f}`` and is kept so
+    that every existing call stays byte-identical; passing *choosers* together with either of
+    them raises ValueError rather than guessing which wins. No draw is added to the RNG stream,
+    so a draft with no chooser, or with one, is the same bytes as before this parameter existed.
+
     A chooser returning -1, or an index already taken, falls through to the bot cascade rather
     than raising. That is deliberate: an ordering that has no legal answer at pick 128 is a
     finding about the ordering, not a reason to abandon the draft, and the fall-through is
@@ -1373,6 +1383,16 @@ def simulate_draft(
     roster is about +137 better than the null control's while it also leaves the opponents
     about 14 worse, so roughly 9% of the gap is denial rather than acquisition.
     """
+    if choosers is not None and (chooser is not None or chooser_seat is not None):
+        raise ValueError(
+            "pass either `choosers` (seat -> chooser) or `chooser` with `chooser_seat`, not both"
+        )
+    # One lookup for the loop. A `chooser` with no `chooser_seat` was never called and still is not.
+    seat_choosers: Mapping[int, Callable[..., int]] = (
+        choosers
+        if choosers is not None
+        else ({chooser_seat: chooser} if chooser is not None and chooser_seat is not None else {})
+    )
     if check_leakage:
         assert_pre_draft(board)
     if sampler not in ("per-draft", "per-pick"):
@@ -1550,8 +1570,9 @@ def simulate_draft(
         # [+10.3, +19.8] of the arm's reported edge -- about a tenth of it, taken from
         # nowhere. The plan is now applied first, for every seat, chooser or not.
         planned = offboard_plan.get(overall)
-        if chooser is not None and seat == chooser_seat and planned is None:
-            picked = chooser(
+        seat_chooser = seat_choosers.get(seat)
+        if seat_chooser is not None and planned is None:
+            picked = seat_chooser(
                 overall, taken, rows,
                 remaining=remaining, unfilled=unfilled, counts=dict(roster.counts),
             )
@@ -2225,10 +2246,11 @@ def report(seeds: int = 50, sampler: str = "per-draft") -> tuple[list[str], bool
         "  strict-ADP by season: "
         + "; ".join(f"{s}={n.kdef_in_128:.0f}" for s, n in zip(SEASONS, naive, strict=True))
     )
-    for label, kwargs in (
+    ablations: tuple[tuple[str, dict[str, Any]], ...] = (
         ("SCHEDULE OFF (specialists back on the board clock)", {"schedule_specialists": False}),
         ("DEADLINE OFF", {"deadline": False}),
-    ):
+    )
+    for label, kwargs in ablations:
         ablated = [
             sim_stats(simulate_draft(boards[s], fit, seed, **kwargs))
             for s in SEASONS
