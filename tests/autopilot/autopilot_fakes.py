@@ -354,7 +354,8 @@ class Net:
         pid = int(request.url.params["playerId"])
         self.news_calls.append(pid)
         if pid in self.news:
-            return httpx.Response(200, json={"feed": [{"headline": self.news[pid], "playerId": pid}]})
+            item = {"headline": self.news[pid], "playerId": pid}
+            return httpx.Response(200, json={"feed": [item]})
         return httpx.Response(200, json=load("news_empty.json"))
 
     def _relay(self, request: httpx.Request) -> httpx.Response:
