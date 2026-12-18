@@ -1,0 +1,46 @@
+E       AssertionError: assert 'x' == 'g'
+E         
+E         - g
+E         + x
+E       AssertionError: assert 'y' == 'x'
+E         
+E         - x
+E         + y
+E       AssertionError: assert 'bigwr' == 'kk'
+E         
+E         - kk
+E         + bigwr
+E       AssertionError: assert 'kk' == 'wx'
+E         
+E         - wx
+E         + kk
+E       assert 0 == 1
+E        +  where 0 = len([])
+E       assert 0 == 1
+E        +  where 0 = len([])
+E       ValueError: the call is broken
+E       ValueError: the call is broken
+E       ValueError: the call is broken
+E       ValueError: the call is broken
+E       ValueError: the call is broken
+E       ValueError: the call is broken
+E       AssertionError: assert {0: 'effective_score'} == {0: 'grab_now...ective_score'}
+E         
+E         Differing items:
+E         {0: 'effective_score'} != {0: 'grab_now'}
+E         Right contains 1 more item:
+E         {1: 'effective_score'}
+E         Use -v to get more diff
+FAILED sim/test_g_seat_call.py::test_g1_the_seat_names_the_pick_the_page_names[GRAB_NOW]
+FAILED sim/test_g_seat_call.py::test_g1_the_seat_names_the_pick_the_page_names[WHEEL]
+FAILED sim/test_g_seat_call.py::test_g1_the_seat_names_the_pick_the_page_names[SLACK0]
+FAILED sim/test_g_seat_call.py::test_g1_the_seat_names_the_pick_the_page_names[K_BENCH]
+FAILED sim/test_g_seat_call.py::test_g2_no_urgency_ignores_the_grab_now_flag
+FAILED sim/test_g_seat_call.py::test_g2_no_urgency_skips_nobody_as_likely_to_last
+FAILED sim/test_g_seat_call.py::test_g3_an_unavailable_call_raises_instead_of_passing_silently[real]
+FAILED sim/test_g_seat_call.py::test_g3_an_unavailable_call_raises_instead_of_passing_silently[no_need]
+FAILED sim/test_g_seat_call.py::test_g3_an_unavailable_call_raises_instead_of_passing_silently[no_bye]
+FAILED sim/test_g_seat_call.py::test_g3_an_unavailable_call_raises_instead_of_passing_silently[no_urgency]
+FAILED sim/test_g_seat_call.py::test_g3_an_unavailable_call_raises_instead_of_passing_silently[no_slice]
+FAILED sim/test_g_seat_call.py::test_g3_no_slice_restores_top_n_even_when_the_call_raises
+FAILED sim/test_g_seat_call.py::test_g5_the_watch_keys_are_recommendation_orders_over_the_rows_the_call_got
