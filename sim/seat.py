@@ -10,10 +10,19 @@ each. `leaky-shuffle` is an injection and is never reported.
 The room from B1 drafts eight bots. This puts Audible in one of the eight and lets the bots
 respond to what it takes, using the cockpit's own ordering rather than a reimplementation of
 it: `compute_view` builds the candidate view, `state._score_rows` composes `effective_score`,
-and `urgency.the_call` names the pick. That last one is deliberate and not interchangeable --
+and `state._the_call` names the pick. That last one is deliberate and not interchangeable --
 `the_call(...)["pick"]` is what the cockpit page renders and what `recommend` returns first,
 while `recommend`'s own `recommendations[0]` sorts on `grab_now` ahead of `effective_score`
 and is a weaker answer.
+
+EVERY ARM BUT `legacy` AND `legacy_recommend` CALLS PRODUCTION'S OWN `state._the_call`, not a
+copy of it. This seat used to rebuild The Call's rows by hand and call `urgency.the_call`
+directly, which dropped `vorp`, `grab_now` and `fills_need`, skipped `candidate_pool`, and
+measured `survives_by` to the pick being made instead of the one after it. `real` minus an
+ablation was then a comparison against an older Call than the cockpit's. Calling the function
+the page calls is what stops that drifting again; `sim/test_g_seat_call.py` checks the pick
+against `build_state`'s own payload. The two legacy arms reproduce older code on purpose and
+keep their hand-built rows.
 
 
 WHAT IS BEING MEASURED, AND WHAT CANNOT BE
@@ -388,10 +397,12 @@ class AudibleSeat:
                 row["bye_conflict_penalty"] = round(penalty, 3)
                 row["effective_score"] = round(base * factor - penalty, 3)
 
-        # The row rebuild is `state._the_call`'s, field for field. It has to be: those rows
-        # are built by hand and anything not named here is silently dropped, and the field
-        # that got dropped last time was `effective_score` -- The Call then fell back to raw
-        # `vorp_rank` and named a player who could not start. That was defect G-CALL.
+        # `legacy`'s rows and the harness deadline's candidates. NOT what the other arms hand
+        # The Call: they go through `state._the_call`, which rebuilds its own rows from
+        # `served`. This copy had to be `_the_call`'s, field for field, when it fed The Call
+        # too -- anything not named is silently dropped, and the field that got dropped last
+        # time was `effective_score`, so The Call fell back to raw `vorp_rank` and named a
+        # player who could not start (defect G-CALL). It is now only the old Call's input.
         rows_for_call = [
             {
                 "id": p["id"], "name": p["name"], "position": p["position"],
@@ -404,6 +415,38 @@ class AudibleSeat:
             }
             for p in served
         ]
+        # What production's The Call is handed, for every arm but the two legacy ones. Built
+        # here, before the B6 watch, so the watch keys come from the rows actually passed.
+        # `clock` and `roster` are `build_state`'s expressions for those blocks, and
+        # `best_available` is `served`, i.e. the rows `build_state` scores.
+        call_rows: list[dict[str, Any]] = []
+        clock: dict[str, Any] = {}
+        if self.mode not in ("legacy", "legacy_recommend"):
+            my_remaining = view.my_picks_remaining
+            clock = {
+                "survival_horizon": view.survival_horizon,
+                "my_picks_remaining": my_remaining,
+                "slack_picks": (
+                    None if my_remaining is None else my_remaining - len(view.unfilled)
+                ),
+            }
+            if self.mode == "no_urgency":
+                # `no_urgency` neutralises BOTH timing inputs production has. `grab_now` is
+                # the first key of `recommendation_order`, so it is an urgency input and not
+                # only `survives_by`; and `survival_horizon` None makes `survives_by` return
+                # None for every row, so nothing is skipped as likely-to-last and the tier is
+                # constant. `my_picks_remaining` is kept, so `is_last_pick` is True -- which
+                # changes only text. In urgency.py `last_pick` is read in `_arithmetic`
+                # (lines 294-295, the survival_arithmetic string, passed in at 449), in the
+                # `why` insert (lines 500-501) and in `seat_resolved` (line 509); the
+                # filter's own `survives_by(p.get("adp"), next_pick)` (line 396) never sees
+                # it. So no_urgency's why_now says "THIS IS MY LAST PICK" on every pick, and
+                # the pick is the same either way.
+                call_rows = [{**p, "grab_now": False} for p in served]
+                clock["survival_horizon"] = None
+            else:
+                call_rows = served
+
         taken_ids = self.service.session.taken_ids()
         available = [e for e in self.board.entries if e.player_id not in taken_ids]
         self.calls += 1
@@ -418,13 +461,24 @@ class AudibleSeat:
                     for p in served
                 ]
                 self.watch.signal_keys = {0: "grab_now", 2: "fills_need"}
-            else:
-                # `the_call` ranks on `effective_score` then `vorp_rank`; the scalar already
-                # composes need and byes, and the rank is a deliberate terminal tiebreak.
+            elif self.mode == "legacy":
+                # The pre-#61 Call ranks on `effective_score` then `vorp_rank`; the scalar
+                # already composes need and byes, and the rank is a deliberate terminal
+                # tiebreak.
                 self.watch.sort_keys = [
                     (-float(p.get("effective_score") or 0.0), p["vorp_rank"]) for p in served
                 ]
                 self.watch.signal_keys = {0: "effective_score"}
+            else:
+                # `recommendation_order`'s key, which is what production's The Call walks, over
+                # the rows the call is actually handed (for `no_urgency`, the copies with
+                # `grab_now` False, so key 0 is constant there by construction).
+                self.watch.sort_keys = [
+                    (not p.get("grab_now"), -float(p.get("effective_score") or 0.0),
+                     p["vorp_rank"])
+                    for p in call_rows
+                ]
+                self.watch.signal_keys = {0: "grab_now", 1: "effective_score"}
 
         legacy_pick: int | None = None
         if self.mode == "legacy_recommend":
@@ -491,27 +545,28 @@ class AudibleSeat:
                 available_entries=available,
             )
         elif self.mode != "legacy_recommend":
-            # `no_urgency`: `the_call` never reads `grab_now` at all -- that key belongs to
-            # `recommend`. Its only urgency input is `survives_by(adp, next_pick)`, which
-            # drives both the will-last skip and `_urgency_tier`. Handing it `next_pick=None`
-            # makes `survives_by` return None for every row, so nothing is skipped as
-            # likely-to-last and the tier is the constant 1: the term is neutralised without
-            # touching the function.
-            next_pick = None if self.mode == "no_urgency" else view.my_next_pick
+            # Production's own function, handed what it reads from `build_state`'s `base`
+            # (`call_rows` and `clock`, built above so the B6 watch sees the same rows).
+            base = {
+                "best_available": call_rows,
+                "clock": clock,
+                "roster": {"slots": state_mod._roster_slots(view)},
+            }
             original_top_n = urgency.TOP_N
             if self.mode == "no_slice":
                 urgency.TOP_N = NO_SLICE_TOP_N
             try:
-                call = urgency.the_call(
-                    rows_for_call,
-                    next_pick=next_pick,
-                    needs=urgency.roster_needs(
-                        state_mod._roster_slots(view), self.service.config.slot_eligibility
-                    ),
-                    available_entries=available,
-                )
+                call = state_mod._the_call(self.service, view, base)
             finally:
                 urgency.TOP_N = original_top_n
+            if call.get("why_none") == "unavailable":
+                # `_the_call` swallows every exception so a missing opinion never blanks the
+                # page. In a sim that is the wrong failure mode: a silent "no answer" would
+                # read as a forfeited pick and bias the arm without a trace.
+                raise RuntimeError(
+                    "state._the_call returned why_none='unavailable': it raised internally "
+                    "and swallowed it. See the log line 'the call unavailable'."
+                )
 
         if unfilled and remaining and len(unfilled) >= remaining:
             allowed = set(room.SLOT_ELIGIBILITY[unfilled[0]])

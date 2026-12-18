@@ -1539,7 +1539,10 @@ def _arm_definition(arm: str) -> str:
         ),
         "no_need": "real, with marginal_start_factor forced to 1.0",
         "no_bye": "real, with bye_conflict_penalty forced to 0.0",
-        "no_urgency": "real, with next_pick=None so survives_by and the tier are neutralised",
+        "no_urgency": (
+            "real, with both timing inputs of production's The Call neutralised: every row's "
+            "grab_now False and survival_horizon None (so nothing is skipped as likely to last)"
+        ),
         "no_slice": "real, with the_call's TOP_N shortlist cap effectively removed",
         "leaky-shuffle": "INJECTION ONLY: shuffle arm reading the real board",
         # B4. Every one of these drafts best-available on its own board order, with the room's
