@@ -187,7 +187,7 @@ def test_news_client_is_cookie_less_and_optional() -> None:
     request = seen[0]
     assert request.url.host == "site.api.espn.com"
     assert request.url.path == "/apis/fantasy/v2/games/ffl/news/players"
-    assert dict(request.url.params) == {"limit": "1", "playerId": "201"}
+    assert dict(request.url.params) == {"limit": "10", "playerId": "201"}
     assert "cookie" not in request.headers
 
     def boom(request: httpx.Request) -> httpx.Response:
@@ -198,4 +198,4 @@ def test_news_client_is_cookie_less_and_optional() -> None:
 
 @pytest.mark.parametrize("payload", [None, [], {}, {"feed": []}, {"feed": [{}]}, {"feed": ["x"]}])
 def test_headline_parser_tolerates_anything(payload: object) -> None:
-    assert parse_headline(payload) is None
+    assert parse_headline(payload, 1) is None

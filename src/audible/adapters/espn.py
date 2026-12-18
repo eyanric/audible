@@ -729,15 +729,39 @@ def build_waiver_body(
     }
 
 
-def parse_headline(payload: object) -> str | None:
-    """``feed[0].headline`` of the player-news answer, or None."""
+NEWS_LIMIT = 10
+
+
+def parse_headline(payload: object, player_id: int) -> str | None:
+    """Headline of the first feed item that carries ``player_id`` as its own ``playerId``.
+
+    ESPN's player-news endpoint mixes in general ``Story`` items that have no ``playerId``;
+    taking ``feed[0]`` quoted another player's news. Items without a matching id never match,
+    whatever their text says, and no match means no headline: a wrong one is worse than none.
+    """
     if not isinstance(payload, dict):
         return None
     feed = payload.get("feed")
-    if not isinstance(feed, list) or not feed or not isinstance(feed[0], dict):
+    if not isinstance(feed, list):
         return None
-    headline = feed[0].get("headline")
-    return headline.strip() if isinstance(headline, str) and headline.strip() else None
+    for item in feed:
+        if not isinstance(item, dict) or not _same_player(item.get("playerId"), player_id):
+            continue
+        headline = item.get("headline")
+        if isinstance(headline, str) and headline.strip():
+            return headline.strip()
+    return None
+
+
+def _same_player(value: object, player_id: int) -> bool:
+    """int, or a string of ASCII digits; never a bool or a float."""
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return value == player_id
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        return int(value) == player_id
+    return False
 
 
 class EspnNewsClient:
@@ -754,9 +778,9 @@ class EspnNewsClient:
 
     def latest_headline(self, player_id: int) -> str | None:
         try:
-            resp = self._client.get(NEWS_URL, params={"limit": 1, "playerId": player_id})
+            resp = self._client.get(NEWS_URL, params={"limit": NEWS_LIMIT, "playerId": player_id})
             resp.raise_for_status()
-            return parse_headline(resp.json())
+            return parse_headline(resp.json(), player_id)
         except Exception:  # news is garnish; nothing here may fail a run
             return None
 
