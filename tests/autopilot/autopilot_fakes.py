@@ -19,7 +19,7 @@ from typing import Any
 
 import httpx
 
-from audible.adapters.espn import RosterEntry
+from audible.adapters.espn import NEWS_LIMIT, RosterEntry
 from audible.autopilot.lineup import LineupResult, solve_lineup
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "autopilot"
@@ -350,11 +350,11 @@ class Net:
             return self._bad(request)
         if request.url.path != "/apis/fantasy/v2/games/ffl/news/players":
             return self._bad(request)
-        assert request.url.params.get("limit") == "1"
+        assert request.url.params.get("limit") == str(NEWS_LIMIT)
         pid = int(request.url.params["playerId"])
         self.news_calls.append(pid)
         if pid in self.news:
-            return httpx.Response(200, json={"feed": [{"headline": self.news[pid]}]})
+            return httpx.Response(200, json={"feed": [{"headline": self.news[pid], "playerId": pid}]})
         return httpx.Response(200, json=load("news_empty.json"))
 
     def _relay(self, request: httpx.Request) -> httpx.Response:
