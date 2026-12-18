@@ -2246,10 +2246,11 @@ def report(seeds: int = 50, sampler: str = "per-draft") -> tuple[list[str], bool
         "  strict-ADP by season: "
         + "; ".join(f"{s}={n.kdef_in_128:.0f}" for s, n in zip(SEASONS, naive, strict=True))
     )
-    for label, kwargs in (
+    ablations: tuple[tuple[str, dict[str, Any]], ...] = (
         ("SCHEDULE OFF (specialists back on the board clock)", {"schedule_specialists": False}),
         ("DEADLINE OFF", {"deadline": False}),
-    ):
+    )
+    for label, kwargs in ablations:
         ablated = [
             sim_stats(simulate_draft(boards[s], fit, seed, **kwargs))
             for s in SEASONS
