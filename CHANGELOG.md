@@ -5,6 +5,13 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 
 ## [Unreleased]
 
+### Added
+
+- Waiver claim chains: ranked waiver adds that share one drop, valued over every week Eric's team still plays, with a likelihood-based chain depth (how likely a team ahead takes each add) and a comparison with the starter each add would replace (waiver-claims jobs 2a, 2b, 4a, 4b)
+- Role factor for waiver adds from depth charts and news timing: an add whose teammate ahead on the depth chart is out gets a 15% lift only while ESPN's projection has not moved since that news; other news is logged, never scored (waiver-claims jobs 2a, 2b, 4a, 4b)
+- Waiver card inputs: which weeks count, teams ahead in the waiver order and their holes, news and role lines for each add, and the card store that remembers what Eric was last shown (waiver-claims jobs 2a, 2b, 4a, 4b)
+- Waiver service: `python -m audible.autopilot waiver-service` posts one Discord card per league per week through Haven's relay, takes the drop pick, Approve and Deny from the relay's callback, files an approved chain only before its cutoff and only the adds and drop Eric last saw, and reads every claim back by id; a dry run unless `--apply-claims` (waiver-claims jobs 2a, 2b, 4a, 4b)
+
 ## [0.5.0] - 2026-12-20
 
 ### Added
