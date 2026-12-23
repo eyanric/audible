@@ -1,0 +1,41 @@
+{
+ "teams": [
+  {
+   "id": 3,
+   "waiverRank": 2,
+   "transactionCounter": {
+    "acquisitions": 4,
+    "drops": 4,
+    "moveToActive": 0
+   }
+  },
+  {
+   "id": 1,
+   "waiverRank": 1,
+   "transactionCounter": {
+    "acquisitions": 0,
+    "drops": 0
+   }
+  },
+  {
+   "waiverRank": 5,
+   "transactionCounter": {
+    "acquisitions": 9
+   }
+  },
+  {
+   "id": 2,
+   "waiverRank": true,
+   "transactionCounter": {
+    "acquisitions": true
+   }
+  },
+  {
+   "id": 4,
+   "waiverRank": 4.5
+  }
+ ],
+ "status": {
+  "latestScoringPeriod": 16
+ }
+}
