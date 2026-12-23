@@ -13,7 +13,7 @@ import inspect
 import json
 import threading
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -111,6 +111,10 @@ class FakeEspn:
         self.next_id = 1
         self.claim_mode = "ok"  # ok | no_id | http_500 | raise
         self.listing = "ok"  # ok | hidden | wrong_drop | cancel | executed
+        # PROCESS rows ESPN writes when waivers run: new ids, listed under `process_period`
+        # (None: any period) while the claim rows themselves stay PENDING
+        self.process_rows: list[Transaction] = []
+        self.process_period: int | None = None
         self.lag = 0  # reads of the transactions before a new claim is listed
         self.readbacks = 0
         self.on_post: Callable[[], None] | None = None
@@ -184,6 +188,25 @@ class FakeEspn:
             items=(TransactionItem(add, "ADD", -1, ME), TransactionItem(drop, "DROP", ME, -1)),
         )
 
+    def add_process_row(
+        self, claim_id: str, status: str, *, team: int = ME, drop: int | None = None,
+        add: int | None = None, process_ms: int | None = PROCESS,
+    ) -> Transaction:
+        """A PROCESS row for the filed claim *claim_id*: same items, a new id, the outcome."""
+        claim = next(t for t in self.created if t.id == claim_id)
+        a = add if add is not None else next(i.player_id for i in claim.items if i.type == "ADD")
+        d = drop if drop is not None else next(
+            i.player_id for i in claim.items if i.type == "DROP"
+        )
+        row = Transaction(
+            id=f"process-{len(self.process_rows) + 1}", team_id=team,
+            type="WAIVER_ERROR" if status.startswith("FAILED") else "WAIVER", status=status,
+            execution_type="PROCESS", related_id=None, proposed_ms=NOW, process_ms=process_ms,
+            items=(TransactionItem(a, "ADD", -1, team), TransactionItem(d, "DROP", team, -1)),
+        )
+        self.process_rows.append(row)
+        return row
+
     # -- the adapter surface ----------------------------------------------------------------
     def _use(self, name: str) -> None:
         if self.frozen:
@@ -246,6 +269,8 @@ class FakeEspn:
                     self.lag -= 1
                     mine = []
         listed = list(self.base_txs)
+        if self.process_period is None or period == self.process_period:
+            listed += self.process_rows
         if self.listing == "hidden":
             # ours is not listed; a STALE pending claim of another id for the same add and drop is
             for t in self.created:
@@ -1240,6 +1265,149 @@ def test_outcome_logged_once_after_kickoff(make_rig: Callable[..., Rig]) -> None
     rig.pass_()
     assert len(rig.log_lines("waiver-outcome")) == 2
     assert len(rig.relay.posts) == 1
+
+
+def _filed_rig(make_rig: Callable[..., Rig]) -> Rig:
+    rig = make_rig(apply=True)
+    rig.open_card()
+    rig.approve()
+    rig.drain()
+    assert len(rig.rec().filed_ids) == 2
+    return rig
+
+
+def _outcome_rows(rig: Rig) -> dict[str, dict[str, Any]]:
+    return {r["claim_id"]: r for r in rig.log_lines("waiver-outcome")}
+
+
+def test_outcome_reads_process_row_failed(make_rig: Callable[..., Rig]) -> None:
+    rig = _filed_rig(make_rig)
+    # ESPN's live shape: the claim rows stay PENDING; a PROCESS row with a new id has the outcome
+    new = rig.e.add_process_row("claim-1", "FAILED_INVALIDPLAYERSOURCE", team=ME)
+    rig.e.add_process_row("claim-2", "FAILED_INVALIDPLAYERSOURCE", team=ME)
+    rig.clock.ms = PROCESS + HOUR
+    rig.pass_()
+    rows = _outcome_rows(rig)
+    assert sorted(rows) == ["claim-1", "claim-2"]
+    one = rows["claim-1"]
+    assert one["status"] == "FAILED_INVALIDPLAYERSOURCE" and one["source"] == "process-row"
+    assert one["outcome_id"] == new.id and one["claim_status"] == "PENDING"
+    assert not one["ours"]
+    assert rig.rec().logged_ids == ("claim-1", "claim-2")
+    rig.pass_()
+    assert len(rig.log_lines("waiver-outcome")) == 2  # logged once
+
+
+def test_outcome_reads_process_row_executed(make_rig: Callable[..., Rig]) -> None:
+    rig = _filed_rig(make_rig)
+    rig.e.add_process_row("claim-1", "EXECUTED")
+    rig.e.add_process_row("claim-2", "FAILED_PLAYERALREADYDROPPED")
+    rig.clock.ms = PROCESS + HOUR
+    rig.pass_()
+    rows = _outcome_rows(rig)
+    assert rows["claim-1"]["status"] == "EXECUTED" and rows["claim-1"]["ours"]
+    assert rows["claim-1"]["source"] == "process-row"
+    assert rows["claim-2"]["status"] == "FAILED_PLAYERALREADYDROPPED"
+    assert not rows["claim-2"]["ours"]
+
+
+def test_outcome_reads_week_plus_one_when_claim_week_has_no_process_row(
+    make_rig: Callable[..., Rig],
+) -> None:
+    rig = _filed_rig(make_rig)
+    rig.e.add_process_row("claim-1", "EXECUTED")
+    rig.e.add_process_row("claim-2", "EXECUTED")
+    rig.e.process_period = WEEK + 1
+    rig.clock.ms = PROCESS + HOUR
+    rig.pass_()
+    assert {r["source"] for r in rig.log_lines("waiver-outcome")} == {"process-row"}
+    assert f"get_transactions:{WEEK + 1}" in rig.e.calls
+
+
+def test_outcome_picks_latest_of_several_process_rows(make_rig: Callable[..., Rig]) -> None:
+    rig = _filed_rig(make_rig)
+    rig.e.add_process_row("claim-1", "FAILED_INVALIDPLAYERSOURCE", process_ms=None)
+    rig.e.add_process_row("claim-1", "FAILED_INVALIDPLAYERSOURCE", process_ms=PROCESS)
+    last = rig.e.add_process_row("claim-1", "EXECUTED", process_ms=PROCESS + HOUR)
+    rig.e.add_process_row("claim-2", "EXECUTED")
+    rig.clock.ms = PROCESS + 2 * HOUR
+    rig.pass_()
+    assert _outcome_rows(rig)["claim-1"]["outcome_id"] == last.id
+
+
+def test_outcome_ignores_other_team_and_other_drop_process_rows(
+    make_rig: Callable[..., Rig],
+) -> None:
+    rig = _filed_rig(make_rig)
+    rig.e.add_process_row("claim-1", "EXECUTED", team=2)  # another team's claim for the add
+    rig.e.add_process_row("claim-1", "EXECUTED", drop=WR_DROP)  # ours, but another drop
+    rig.e.add_process_row("claim-2", "EXECUTED", add=ADD1 + 5000)  # another player
+    rig.clock.ms = PROCESS + HOUR
+    rig.pass_()
+    assert rig.log_lines("waiver-outcome") == []  # nothing matches: still waiting
+    rig.clock.ms = PROCESS + 7 * HOUR
+    rig.pass_()
+    rows = _outcome_rows(rig)
+    assert {r["status"] for r in rows.values()} == {"no-outcome-row"}
+    assert {r["outcome_id"] for r in rows.values()} == {None}
+    # the other team's EXECUTED add of ADD1 is still the holder
+    assert rows["claim-1"]["holder_team"] == 2 and not rows["claim-1"]["ours"]
+
+
+def test_outcome_no_process_row_waits_then_logs_no_outcome_row(
+    make_rig: Callable[..., Rig],
+) -> None:
+    rig = _filed_rig(make_rig)
+    rig.clock.ms = PROCESS + HOUR
+    rig.pass_()
+    assert rig.log_lines("waiver-outcome") == []
+    rig.clock.ms = PROCESS + 5 * HOUR
+    rig.pass_()
+    assert rig.log_lines("waiver-outcome") == []
+    rig.clock.ms = PROCESS + 6 * HOUR
+    rig.pass_()
+    rows = _outcome_rows(rig)
+    assert sorted(rows) == ["claim-1", "claim-2"]
+    for row in rows.values():
+        assert row["status"] == "no-outcome-row" and row["claim_status"] == "PENDING"
+        assert row["source"] == "claim-row" and row["outcome_id"] is None
+    assert rig.rec().logged_ids == ("claim-1", "claim-2")
+
+
+def test_outcome_cancelled_claim(make_rig: Callable[..., Rig]) -> None:
+    rig = _filed_rig(make_rig)
+    rig.e.listing = "cancel"  # a CANCEL row for each claim; the claim rows also stay listed
+    rig.e.add_process_row("claim-1", "EXECUTED")  # must not be looked at
+    rig.clock.ms = PROCESS + HOUR
+    rig.e.calls.clear()
+    rig.pass_()
+    rows = _outcome_rows(rig)
+    assert sorted(rows) == ["claim-1", "claim-2"]
+    assert all(r["status"] == "CANCELED" and r["cancelled"] for r in rows.values())
+    assert all(r["outcome_id"] is None for r in rows.values())
+    assert f"get_transactions:{WEEK + 1}" not in rig.e.calls
+
+
+def test_outcome_claim_row_canceled_status(make_rig: Callable[..., Rig]) -> None:
+    rig = _filed_rig(make_rig)
+    rig.e.add_process_row("claim-2", "EXECUTED")
+    first = rig.e.created[0]
+    rig.e.created[0] = replace(first, status="CANCELED")
+    rig.clock.ms = PROCESS + HOUR
+    rig.pass_()
+    rows = _outcome_rows(rig)
+    assert rows["claim-1"]["cancelled"] is True and rows["claim-1"]["status"] == "CANCELED"
+    assert rows["claim-2"]["status"] == "EXECUTED" and "cancelled" not in rows["claim-2"]
+
+
+def test_outcome_claim_row_missing_falls_back_to_the_book(make_rig: Callable[..., Rig]) -> None:
+    rig = _filed_rig(make_rig)
+    rig.e.add_process_row("claim-1", "FAILED_INVALIDPLAYERSOURCE")
+    rig.e.created.clear()  # the claim rows are no longer listed: the book has add and drop
+    rig.clock.ms = PROCESS + HOUR
+    rig.pass_()
+    one = _outcome_rows(rig)["claim-1"]
+    assert one["status"] == "FAILED_INVALIDPLAYERSOURCE" and one["source"] == "process-row"
 
 
 def test_waiver_card_log_has_the_chain_numbers(make_rig: Callable[..., Rig]) -> None:

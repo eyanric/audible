@@ -12,6 +12,10 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 - Waiver card inputs: which weeks count, teams ahead in the waiver order and their holes, news and role lines for each add, and the card store that remembers what Eric was last shown (waiver-claims jobs 2a, 2b, 4a, 4b)
 - Waiver service: `python -m audible.autopilot waiver-service` posts one Discord card per league per week through Haven's relay, takes the drop pick, Approve and Deny from the relay's callback, files an approved chain only before its cutoff and only the adds and drop Eric last saw, and reads every claim back by id; a dry run unless `--apply-claims` (waiver-claims jobs 2a, 2b, 4a, 4b)
 
+### Fixed
+
+- Waiver outcome log: read the outcome from the PROCESS row ESPN writes when waivers run (same team, add and drop, a new id) instead of the filed claim's own row, which stays PENDING forever; a claim with no PROCESS row after six hours is logged `no-outcome-row`, a cancelled claim as cancelled (waiver-claims job 6)
+
 ## [0.5.0] - 2026-12-20
 
 ### Added
