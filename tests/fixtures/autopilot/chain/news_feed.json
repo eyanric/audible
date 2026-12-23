@@ -1,0 +1,31 @@
+{
+ "resultsCount": 4,
+ "feed": [
+  {
+   "id": 1,
+   "type": "Story",
+   "published": "2026-12-17T19:55:55Z",
+   "headline": "Fantasy football buzz: Judkins remains sidelined"
+  },
+  {
+   "id": 2,
+   "type": "Rotowire",
+   "playerId": 4430737,
+   "published": "2026-12-17T23:19:56Z",
+   "headline": "  Williams (toe) practiced fully Thursday.  "
+  },
+  {
+   "id": 3,
+   "type": "Rotowire",
+   "playerId": 4430737,
+   "published": "2026-12-16T21:35:20+00:00",
+   "headline": "Williams (toe) practiced a limited capacity Wednesday."
+  },
+  {
+   "id": 4,
+   "type": "Rotowire",
+   "playerId": 4430737,
+   "headline": "Williams older note, no date."
+  }
+ ]
+}

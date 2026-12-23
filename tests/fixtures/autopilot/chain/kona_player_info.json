@@ -1,0 +1,132 @@
+{
+ "players": [
+  {
+   "id": 9101,
+   "status": "WAIVERS",
+   "onTeamId": 0,
+   "waiverProcessDate": 1798632000000,
+   "player": {
+    "id": 9101,
+    "fullName": "Waiver WR One",
+    "defaultPositionId": 3,
+    "proTeamId": 1,
+    "eligibleSlots": [
+     4,
+     23,
+     20,
+     21
+    ],
+    "ownership": {
+     "percentOwned": 12.5,
+     "percentChange": 3.2
+    },
+    "stats": [
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 16,
+      "appliedTotal": 14.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 17,
+      "appliedTotal": 12.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 17,
+      "appliedTotal": 99.0
+     },
+     {
+      "seasonId": 2025,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 17,
+      "appliedTotal": 50.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 0,
+      "scoringPeriodId": 0,
+      "appliedTotal": 120.0
+     }
+    ]
+   }
+  },
+  {
+   "id": 9102,
+   "status": "WAIVERS",
+   "onTeamId": 0,
+   "waiverProcessDate": true,
+   "player": {
+    "id": 9102,
+    "fullName": "Waiver WR Two",
+    "defaultPositionId": 3,
+    "proTeamId": 1,
+    "eligibleSlots": [
+     4,
+     23,
+     20,
+     21
+    ],
+    "ownership": {
+     "percentOwned": 1,
+     "percentChange": -0.4
+    },
+    "stats": [
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 16,
+      "appliedTotal": 8.0
+     },
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 17,
+      "appliedTotal": 7.0
+     }
+    ]
+   }
+  },
+  {
+   "id": 9103,
+   "status": "WAIVERS",
+   "onTeamId": 0,
+   "waiverProcessDate": "1798632000000",
+   "player": {
+    "id": 9103,
+    "fullName": "Waiver WR Three",
+    "defaultPositionId": 3,
+    "proTeamId": 1,
+    "eligibleSlots": [
+     4,
+     23,
+     20,
+     21
+    ],
+    "ownership": {
+     "percentOwned": "12",
+     "percentChange": null
+    },
+    "stats": [
+     {
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1,
+      "scoringPeriodId": 16,
+      "appliedTotal": 6.0
+     }
+    ]
+   }
+  }
+ ]
+}

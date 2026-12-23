@@ -27,8 +27,9 @@ import json
 import logging
 import os
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -452,6 +453,42 @@ def parse_league_week(payload: Mapping[str, Any]) -> LeagueWeek:
 
 
 @dataclass(frozen=True, slots=True)
+class WaiverTeam:
+    """One team's place in the waiver order (mTeam view)."""
+
+    team_id: int
+    waiver_rank: int | None  # 1 claims first
+    acquisitions: int | None  # transactionCounter.acquisitions
+
+
+def _strict_int(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def parse_waiver_teams(payload: Mapping[str, Any]) -> tuple[WaiverTeam, ...]:
+    """``teams[]`` of an mTeam payload as :class:`WaiverTeam`, sorted by team id. A team
+    without an integer id is skipped; a rank or count that is not an int is None."""
+    teams = payload.get("teams")
+    out: list[WaiverTeam] = []
+    for t in teams if isinstance(teams, list) else []:
+        if not isinstance(t, dict):
+            continue
+        team_id = _strict_int(t.get("id"))
+        if team_id is None:
+            continue
+        counter = t.get("transactionCounter")
+        counter = counter if isinstance(counter, dict) else {}
+        out.append(
+            WaiverTeam(
+                team_id=team_id,
+                waiver_rank=_strict_int(t.get("waiverRank")),
+                acquisitions=_strict_int(counter.get("acquisitions")),
+            )
+        )
+    return tuple(sorted(out, key=lambda w: w.team_id))
+
+
+@dataclass(frozen=True, slots=True)
 class RosterEntry:
     """One rostered player as the lineup picker needs him, for one scoring period."""
 
@@ -464,6 +501,9 @@ class RosterEntry:
     injury_status: str | None  # absent on D/STs: no status, never benched for status
     position_id: int
     projection: float | None  # this week's ESPN projection in league scoring; None = none
+    # (scoring period, projection) for each period asked for via ``weeks``, sorted by period.
+    # A tuple of pairs keeps the dataclass frozen and hashable; use ``dict(x.projections)``.
+    projections: tuple[tuple[int, float], ...] = ()
 
 
 def week_projection(player: Mapping[str, Any], season: int, week: int) -> float | None:
@@ -485,8 +525,26 @@ def week_projection(player: Mapping[str, Any], season: int, week: int) -> float 
     return None
 
 
+def week_projections(
+    player: Mapping[str, Any], season: int, weeks: Sequence[int]
+) -> tuple[tuple[int, float], ...]:
+    """:func:`week_projection` for each period in *weeks*, as ``(period, points)`` pairs sorted
+    by period. A period with no projection is left out."""
+    out: list[tuple[int, float]] = []
+    for w in sorted(set(weeks)):
+        value = week_projection(player, season, w)
+        if value is not None:
+            out.append((w, value))
+    return tuple(out)
+
+
 def parse_roster_entries(
-    payload: Mapping[str, Any], team_id: int, *, season: int, week: int
+    payload: Mapping[str, Any],
+    team_id: int,
+    *,
+    season: int,
+    week: int,
+    weeks: Sequence[int] = (),
 ) -> list[RosterEntry]:
     """*team_id*'s ``roster.entries[]`` as records. Only that team: never another's roster."""
     team = next(
@@ -521,6 +579,7 @@ def parse_roster_entries(
                 injury_status=str(status) if status else None,
                 position_id=_int(player.get("defaultPositionId")),
                 projection=week_projection(player, season, week),
+                projections=week_projections(player, season, weeks),
             )
         )
     return out
@@ -645,6 +704,11 @@ class FreeAgent:
     injury_status: str | None
     position_id: int
     projection: float  # this week's ESPN projection in league scoring
+    waiver_process_ms: int | None = None  # item.waiverProcessDate: when the claim runs
+    percent_owned: float | None = None  # player.ownership.percentOwned
+    percent_change: float | None = None  # player.ownership.percentChange (the add trend)
+    # (scoring period, projection) for each period asked for via ``weeks``, sorted by period.
+    projections: tuple[tuple[int, float], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -657,7 +721,9 @@ class FreeAgentPool:
     unreadable: int  # items with no usable player block or id
 
 
-def parse_free_agents(payload: Mapping[str, Any], *, season: int, week: int) -> FreeAgentPool:
+def parse_free_agents(
+    payload: Mapping[str, Any], *, season: int, week: int, weeks: Sequence[int] = ()
+) -> FreeAgentPool:
     """``players[]`` of a ``kona_player_info`` read as :class:`FreeAgent` records.
 
     Only items whose ``status`` is exactly FREEAGENT or WAIVERS and whose ``onTeamId`` is 0 or
@@ -690,6 +756,9 @@ def parse_free_agents(payload: Mapping[str, Any], *, season: int, week: int) -> 
             no_projection += 1
             continue
         injury = player.get("injuryStatus")
+        process = item.get("waiverProcessDate")
+        ownership = player.get("ownership")
+        ownership = ownership if isinstance(ownership, dict) else {}
         agents.append(
             FreeAgent(
                 player_id=pid,
@@ -702,6 +771,12 @@ def parse_free_agents(payload: Mapping[str, Any], *, season: int, week: int) -> 
                 injury_status=str(injury) if injury else None,
                 position_id=_int(player.get("defaultPositionId")),
                 projection=projection,
+                waiver_process_ms=(
+                    process if isinstance(process, int) and not isinstance(process, bool) else None
+                ),
+                percent_owned=_number(ownership.get("percentOwned")),
+                percent_change=_number(ownership.get("percentChange")),
+                projections=week_projections(player, season, weeks),
             )
         )
     return FreeAgentPool(
@@ -732,8 +807,28 @@ def build_waiver_body(
 NEWS_LIMIT = 10
 
 
-def parse_headline(payload: object, player_id: int) -> str | None:
-    """Headline of the first feed item that carries ``player_id`` as its own ``playerId``.
+@dataclass(frozen=True, slots=True)
+class Headline:
+    text: str
+    published_ms: int | None  # the item's ``published`` as epoch ms; None when absent/unreadable
+
+
+def _published_ms(value: object) -> int | None:
+    """ISO 8601 UTC (``...Z`` or ``+00:00``) as epoch ms; None for anything else."""
+    if not isinstance(value, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(value.strip())
+    except ValueError:
+        return None
+    if moment.tzinfo is None:  # no zone: we will not guess one
+        return None
+    return int(moment.timestamp() * 1000)
+
+
+def parse_headline_item(payload: object, player_id: int) -> Headline | None:
+    """The first feed item that carries ``player_id`` as its own ``playerId`` and a non-blank
+    headline, with its publish time.
 
     ESPN's player-news endpoint mixes in general ``Story`` items that have no ``playerId``;
     taking ``feed[0]`` quoted another player's news. Items without a matching id never match,
@@ -749,8 +844,14 @@ def parse_headline(payload: object, player_id: int) -> str | None:
             continue
         headline = item.get("headline")
         if isinstance(headline, str) and headline.strip():
-            return headline.strip()
+            return Headline(headline.strip(), _published_ms(item.get("published")))
     return None
+
+
+def parse_headline(payload: object, player_id: int) -> str | None:
+    """The headline text of :func:`parse_headline_item`, or None."""
+    found = parse_headline_item(payload, player_id)
+    return found.text if found is not None else None
 
 
 def _same_player(value: object, player_id: int) -> bool:
@@ -776,13 +877,17 @@ class EspnNewsClient:
             timeout=timeout, headers={"User-Agent": "audible/0.1 (+personal)"}, transport=transport
         )
 
-    def latest_headline(self, player_id: int) -> str | None:
+    def latest_news(self, player_id: int) -> Headline | None:
         try:
             resp = self._client.get(NEWS_URL, params={"limit": NEWS_LIMIT, "playerId": player_id})
             resp.raise_for_status()
-            return parse_headline(resp.json(), player_id)
+            return parse_headline_item(resp.json(), player_id)
         except Exception:  # news is garnish; nothing here may fail a run
             return None
+
+    def latest_headline(self, player_id: int) -> str | None:
+        found = self.latest_news(player_id)
+        return found.text if found is not None else None
 
     def close(self) -> None:
         self._client.close()
@@ -1627,10 +1732,17 @@ class EspnAdapter:
             raise EspnDataError("ESPN roster read was not a JSON object.")
         return payload
 
-    def get_roster(self, config: LeagueConfig, team_id: int, week: int) -> list[RosterEntry]:
-        """*team_id*'s roster for *week*, as records."""
+    def get_roster(
+        self, config: LeagueConfig, team_id: int, week: int, weeks: Sequence[int] = ()
+    ) -> list[RosterEntry]:
+        """*team_id*'s roster for *week*, as records. *weeks* adds each period's projection to
+        ``RosterEntry.projections`` (read from the same payload, no extra request)."""
         return parse_roster_entries(
-            self.get_roster_payload(config, week), team_id, season=config.season, week=week
+            self.get_roster_payload(config, week),
+            team_id,
+            season=config.season,
+            week=week,
+            weeks=weeks,
         )
 
     def get_pro_schedule(self, config: LeagueConfig) -> ProSchedule:
@@ -1649,7 +1761,9 @@ class EspnAdapter:
         resp.raise_for_status()
         return parse_pro_schedule(resp.json(), config.season)
 
-    def get_free_agents(self, config: LeagueConfig, week: int) -> FreeAgentPool:
+    def get_free_agents(
+        self, config: LeagueConfig, week: int, weeks: Sequence[int] = ()
+    ) -> FreeAgentPool:
         """Every unrostered player ESPN lists for *week*, with this week's projection.
 
         UNPROVEN live: ``kona_player_info`` is proven for the draft pool, not for this week's
@@ -1665,7 +1779,7 @@ class EspnAdapter:
         payload = resp.json()
         if not isinstance(payload, dict):
             raise EspnDataError("ESPN free-agent read was not a JSON object.")
-        return parse_free_agents(payload, season=config.season, week=week)
+        return parse_free_agents(payload, season=config.season, week=week, weeks=weeks)
 
     def _post_transaction(self, config: LeagueConfig, body: dict[str, Any]) -> httpx.Response:
         """POST one transaction body to this league's transactions URL. Raw answer returned."""
