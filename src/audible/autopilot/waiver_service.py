@@ -1148,7 +1148,12 @@ class WaiverService:
     # === outcomes =============================================================================
 
     def _outcomes(self, league: _League, now_ms: int) -> None:
-        """Log each filed claim's final status once its waivers have run (read-only)."""
+        """Log each filed claim's final status once its waivers have run (read-only).
+
+        ESPN does not update the claim's own row when waivers process it: it writes a NEW row
+        (execution_type PROCESS, a new id, same team, same ADD and DROP) carrying the outcome
+        status, and the claim row stays PENDING for good. So the outcome is read from that row;
+        the claim row decides only when no PROCESS row exists but it shows a decided status."""
         config = league.config
         for rec in self.store.records(config.key):
             if rec.state != FILED or rec.snapshot is None or rec.snapshot.cutoff_ms is None:
@@ -1158,32 +1163,109 @@ class WaiverService:
             if not todo or now_ms < process_ms:
                 continue
             adapter = self._adapter(self._pass_adapters, config)
-            txs = adapter.get_transactions(config, rec.week)
-            by_id = {t.id: t for t in txs}
+            week_txs = adapter.get_transactions(config, rec.week)
+            # Read lazily and once: the live read did not say which scoringPeriodId lists the
+            # PROCESS rows, so week + 1 is searched only when the claim week has none.
+            later: list[tuple[Transaction, ...] | None] = []
+
+            def next_week(
+                adapter: ServiceAdapter = adapter, config: LeagueConfig = config,
+                week: int = rec.week, later: list[tuple[Transaction, ...] | None] = later,
+            ) -> tuple[Transaction, ...] | None:
+                if not later:
+                    try:
+                        later.append(adapter.get_transactions(config, week + 1))
+                    except Exception:
+                        return None  # not read: look again next pass, never log from a blind read
+                return later[0]
+
+            book = self._fresh_book().this_week(config.key, rec.week)
+            by_record = {str(r.id): r for r in book if r.id is not None}
             done = list(rec.logged_ids)
             for claim_id in todo:
-                tx = by_id.get(claim_id)
-                status = tx.status if tx is not None else None
-                if status in (None, "PENDING") and now_ms < process_ms + OUTCOME_GRACE_MS:
+                fields = self._outcome_fields(
+                    claim_id, week_txs, next_week, by_record.get(claim_id),
+                    waited_out=now_ms >= process_ms + OUTCOME_GRACE_MS,
+                )
+                if fields is None:
                     continue  # not decided yet: look again next pass
-                add = next((i.player_id for i in tx.items if i.type == "ADD"), None) if tx else None
-                holder = next(
-                    (
-                        t.team_id for t in txs
-                        if t.status == "EXECUTED" and t.execution_type != "CANCEL"
-                        and any(i.type == "ADD" and i.player_id == add for i in t.items)
-                    ),
-                    None,
-                ) if add is not None else None
                 self._log(
                     "waiver-outcome", now_ms, league=config.key, week=rec.week, ref=rec.ref,
-                    claim_id=claim_id, add=add, status=status,
-                    claim_team=tx.team_id if tx else None, holder_team=holder,
-                    ours=holder is not None and tx is not None and holder == tx.team_id,
+                    claim_id=claim_id, **fields,
                 )
                 done.append(claim_id)
             if done != list(rec.logged_ids):
                 self.store.update(rec.ref, logged_ids=done)
+
+    @staticmethod
+    def _outcome_fields(
+        claim_id: str,
+        week_txs: tuple[Transaction, ...],
+        next_week: Callable[[], tuple[Transaction, ...] | None],
+        record: ClaimRecord | None,
+        *,
+        waited_out: bool,
+    ) -> dict[str, Any] | None:
+        """The log fields for one filed claim, or None to wait for another pass."""
+        claim = next((t for t in week_txs if t.id == claim_id), None)
+        claim_status = claim.status if claim is not None else None
+        add = next((i.player_id for i in claim.items if i.type == "ADD"), None) if claim else None
+        drop = next((i.player_id for i in claim.items if i.type == "DROP"), None) if claim else None
+        if claim is None and record is not None:
+            add, drop = record.add, record.drop
+        # With the row missing there is no team to check, so any team's PROCESS row may match.
+        team = claim.team_id if claim is not None else None
+
+        def fields(
+            status: str | None, source: str, outcome: Transaction | None, txs: Iterable[Transaction]
+        ) -> dict[str, Any]:
+            holder = next(
+                (
+                    t.team_id for t in txs
+                    if t.status == "EXECUTED" and t.execution_type != "CANCEL"
+                    and any(i.type == "ADD" and i.player_id == add for i in t.items)
+                ),
+                None,
+            ) if add is not None else None
+            return {
+                "add": add, "drop": drop, "status": status, "source": source,
+                "outcome_id": outcome.id if outcome else None, "claim_status": claim_status,
+                "claim_team": team, "holder_team": holder,
+                "ours": holder is not None and team is not None and holder == team,
+            }
+
+        if claim_status == "CANCELED" or any(is_cancel_of(t, claim_id) for t in week_txs):
+            return {**fields("CANCELED", "claim-row", None, week_txs), "cancelled": True}
+
+        def process_row(txs: Iterable[Transaction]) -> Transaction | None:
+            if add is None or drop is None:
+                return None
+            hits = [
+                t for t in txs
+                if t.execution_type == "PROCESS" and t.id != claim_id
+                and (team is None or t.team_id == team)
+                and any(i.type == "ADD" and i.player_id == add for i in t.items)
+                and any(i.type == "DROP" and i.player_id == drop for i in t.items)
+            ]
+            return max(
+                hits, key=lambda t: -1 if t.process_ms is None else t.process_ms, default=None
+            )
+
+        outcome = process_row(week_txs)
+        seen: tuple[Transaction, ...] = week_txs
+        if outcome is None:
+            later = next_week()
+            if later is None:
+                return None
+            outcome = process_row(later)
+            seen = week_txs + later
+        if outcome is not None:
+            return fields(outcome.status, "process-row", outcome, seen)
+        if claim_status not in (None, "PENDING"):
+            return fields(claim_status, "claim-row", None, seen)
+        if not waited_out:
+            return None
+        return fields("no-outcome-row", "claim-row", None, seen)
 
     # === threads ==============================================================================
 
