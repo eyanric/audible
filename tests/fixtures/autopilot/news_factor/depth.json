@@ -1,0 +1,9 @@
+[
+  {"gsis_id": "00-0033002", "team": "AAA", "pos_abb": "RB", "pos_rank": 1},
+  {"gsis_id": "00-0033003", "team": "AAA", "pos_abb": "RB", "pos_rank": 2},
+  {"gsis_id": "00-0033001", "team": "AAA", "pos_abb": "RB", "pos_rank": 3},
+  {"gsis_id": "00-0033004", "team": "AAA", "pos_abb": "WR", "pos_rank": 1},
+  {"gsis_id": "00-0033005", "team": "BBB", "pos_abb": "RB", "pos_rank": 1},
+  {"gsis_id": "00-0033006", "team": "AAA", "pos_abb": "K", "pos_rank": 1},
+  {"gsis_id": "00-0033007", "team": "AAA", "pos_abb": "RB", "pos_rank": 2}
+]

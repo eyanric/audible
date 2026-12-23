@@ -1,0 +1,9 @@
+[
+  {"espn_id": 3047876, "gsis_id": "00-0033001", "pfr_id": "AddeRB00"},
+  {"espn_id": 4000001.0, "gsis_id": "00-0033002", "pfr_id": "StarRB00"},
+  {"espn_id": "4000002", "gsis_id": "00-0033003", "pfr_id": "SecoRB00"},
+  {"espn_id": 4000003, "gsis_id": "00-0033004", "pfr_id": "OtheWR00"},
+  {"espn_id": 4000004, "gsis_id": "00-0033005", "pfr_id": "OthrRB00"},
+  {"espn_id": 4000005, "gsis_id": "00-0033006", "pfr_id": "KickK000"},
+  {"espn_id": null, "gsis_id": "00-0033007", "pfr_id": "NoEsRB00"}
+]
