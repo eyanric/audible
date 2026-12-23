@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -66,6 +67,11 @@ STATE_PENDING = "pending"
 STATE_FILED = "filed"
 STOP_CLAIMS_FILE = "STOP-CLAIMS"
 STOP_CLAIMS_ADVICE = "no claim was confirmed: check pending claims in the ESPN app"
+
+# ONE lock for every load-modify-save of any claims book in this process. The waiver service
+# runs a pass thread and a filing thread; without it each could save a list that lacks the
+# other's record. Re-entrant so a locked method may call another.
+BOOK_LOCK = threading.RLock()
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,37 +162,91 @@ class ClaimBook:
         return cls(path, [ClaimRecord.from_json(r) for r in cast("list[object]", raw)])
 
     def save(self) -> None:
-        """Atomic and durable: the pending record must be on disk before its POST leaves."""
-        tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
+        """Atomic and durable: the pending record must be on disk before its POST leaves. The
+        temp file is named with the pid AND the thread, so two threads never share one."""
+        tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
         with tmp.open("w", encoding="utf-8") as fh:
             fh.write(json.dumps([r.to_json() for r in self.records], indent=1, sort_keys=True))
             fh.flush()
             os.fsync(fh.fileno())
         tmp.replace(self.path)
 
+    def _refresh(self) -> None:
+        """Re-read the file into ``records`` (caller holds ``BOOK_LOCK``), so a record another
+        thread or book object saved is not lost by this save. No file yet: keep what we have."""
+        if self.path.exists():
+            self.records[:] = ClaimBook.load(self.path).records
+
+    def _find(self, record: ClaimRecord) -> ClaimRecord | None:
+        for r in self.records:
+            if (r.league, r.week, r.add, r.drop) == (
+                record.league, record.week, record.add, record.drop,
+            ):
+                return r
+        return None
+
     def this_week(self, league: str, week: int) -> list[ClaimRecord]:
         return [r for r in self.records if r.league == league and r.week == week]
 
-    def has(self, league: str, week: int, add: int) -> bool:
-        return any(r.add == add for r in self.this_week(league, week))
+    def has(self, league: str, week: int, add: int, drop: int | None = None) -> bool:
+        """Is there a record for this add this week? With *drop*, only for that exact pair
+        (a chain files the same add under another drop); without it, any drop."""
+        return any(
+            r.add == add and (drop is None or r.drop == drop)
+            for r in self.this_week(league, week)
+        )
 
     def add_pending(
         self, league: str, week: int, pair: WaiverPair, when: str
     ) -> ClaimRecord:
-        record = ClaimRecord(
-            league=league, week=week, add=pair.add_id, drop=pair.drop_id, time=when,
-            state=STATE_PENDING, add_name=self.scrub(pair.add_name),
-            drop_name=self.scrub(pair.drop_name), gain=pair.gain,
+        return self.add_pending_link(
+            league, week, pair.add_id, pair.add_name, pair.drop_id, pair.drop_name,
+            pair.gain, when,
         )
-        self.records.append(record)
-        self.save()
+
+    def add_pending_link(
+        self,
+        league: str,
+        week: int,
+        add_id: int,
+        add_name: str,
+        drop_id: int,
+        drop_name: str,
+        gain: int,
+        when: str,
+    ) -> ClaimRecord:
+        """Record a claim as pending, on disk, BEFORE its POST. ``gain`` is hundredths."""
+        record = ClaimRecord(
+            league=league, week=week, add=add_id, drop=drop_id, time=when,
+            state=STATE_PENDING, add_name=self.scrub(add_name),
+            drop_name=self.scrub(drop_name), gain=gain,
+        )
+        with BOOK_LOCK:
+            self._refresh()
+            self.records.append(record)
+            self.save()
         return record
 
     def mark_filed(self, record: ClaimRecord, ident: str | int, status: str | None) -> None:
-        record.state = STATE_FILED
-        record.id = ident
-        record.status = status
-        self.save()
+        with BOOK_LOCK:
+            self._refresh()
+            # the refresh may have replaced the objects: update the stored one as well
+            stored = self._find(record)
+            for r in (record, stored):
+                if r is not None:
+                    r.state = STATE_FILED
+                    r.id = ident
+                    r.status = status
+            self.save()
+
+    def drops_this_week(self, league: str, week: int) -> set[int]:
+        """Every drop id with a pending or filed record: the dropped player stays on the roster
+        until waivers run, so a second claim on him would collide with the first."""
+        return {r.drop for r in self.this_week(league, week)}
+
+    def pending_without_id(self, league: str, week: int) -> bool:
+        """Is any record this week still pending (a claim whose POST we could not confirm)?"""
+        return any(r.state == STATE_PENDING for r in self.this_week(league, week))
 
 
 @dataclass
@@ -437,8 +497,22 @@ def _post_claim(
     The record is already ``pending`` on disk, and it stays so on every failure: after a POST
     that left we do not know what ESPN holds, and "never POST it again" is the safe answer.
     """
+    return post_claim_ids(run.book, adapter, config, team_id, week, record)
+
+
+def post_claim_ids(
+    book: ClaimBook,
+    adapter: EspnAdapter,
+    config: LeagueConfig,
+    team_id: int,
+    week: int,
+    record: ClaimRecord,
+) -> str | None:
+    """POST the claim *record* names (its add and drop). None when ESPN confirmed it with an
+    id, else the cause. Same rules as :func:`_post_claim`; the book lock is NOT held across
+    the POST (only ``mark_filed`` takes it), so a slow ESPN never blocks the other thread."""
     try:
-        response = adapter.post_waiver_claim(config, team_id, week, pair.add_id, pair.drop_id)
+        response = adapter.post_waiver_claim(config, team_id, week, record.add, record.drop)
     except Exception as exc:
         return f"{type(exc).__name__} during the claim write"
     if not 200 <= response.status_code < 300:
@@ -454,7 +528,7 @@ def _post_claim(
     if not isinstance(ident, (str, int)) or isinstance(ident, bool) or ident == "":
         return "claim answer carried no id"
     status = answer.get("status")
-    run.book.mark_filed(record, ident, str(status) if status is not None else None)
+    book.mark_filed(record, ident, str(status) if status is not None else None)
     return None
 
 

@@ -1,0 +1,126 @@
+{
+ "players": [
+  {
+   "id": 8001,
+   "onTeamId": 2,
+   "player": {
+    "defaultPositionId": 2,
+    "eligibleSlots": [
+     20
+    ],
+    "fullName": "Star Rusher",
+    "id": 8001,
+    "injuryStatus": "OUT",
+    "proTeamId": 30,
+    "stats": [
+     {
+      "appliedTotal": 100.0,
+      "scoringPeriodId": 0,
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0
+     },
+     {
+      "appliedTotal": 17.0,
+      "scoringPeriodId": 17,
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1
+     }
+    ]
+   },
+   "status": "ONTEAM"
+  },
+  {
+   "id": 8002,
+   "onTeamId": 3,
+   "player": {
+    "defaultPositionId": 2,
+    "eligibleSlots": [
+     20
+    ],
+    "fullName": "Second Rusher",
+    "id": 8002,
+    "injuryStatus": "ACTIVE",
+    "proTeamId": 30,
+    "stats": [
+     {
+      "appliedTotal": 100.0,
+      "scoringPeriodId": 0,
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0
+     },
+     {
+      "appliedTotal": 12.0,
+      "scoringPeriodId": 17,
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1
+     }
+    ]
+   },
+   "status": "ONTEAM"
+  },
+  {
+   "id": 9101,
+   "onTeamId": 0,
+   "player": {
+    "defaultPositionId": 2,
+    "eligibleSlots": [
+     20
+    ],
+    "fullName": "Adam Add",
+    "id": 9101,
+    "proTeamId": 30,
+    "stats": [
+     {
+      "appliedTotal": 100.0,
+      "scoringPeriodId": 0,
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0
+     },
+     {
+      "appliedTotal": 11.0,
+      "scoringPeriodId": 17,
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1
+     }
+    ]
+   },
+   "status": "WAIVERS"
+  },
+  {
+   "id": 9102,
+   "onTeamId": 0,
+   "player": {
+    "defaultPositionId": 2,
+    "eligibleSlots": [
+     20
+    ],
+    "fullName": "Bob Back",
+    "id": 9102,
+    "proTeamId": 31,
+    "stats": [
+     {
+      "appliedTotal": 100.0,
+      "scoringPeriodId": 0,
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0
+     },
+     {
+      "appliedTotal": 9.5,
+      "scoringPeriodId": 17,
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1
+     }
+    ]
+   },
+   "status": "WAIVERS"
+  }
+ ]
+}

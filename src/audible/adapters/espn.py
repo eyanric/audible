@@ -28,10 +28,10 @@ import logging
 import os
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import httpx
 
@@ -401,6 +401,9 @@ class LeagueWeek:
     schedule: tuple[dict[str, Any], ...]  # raw matchup items
     slot_counts: dict[int, int]  # every lineupSlotCounts entry, bench and IR included
     lock_type: str | None  # settings.rosterSettings.lineupLocktimeType
+    # settings.scheduleSettings.matchupPeriods: matchup period id -> its scoring periods. Empty
+    # when ESPN did not send it (an older payload): callers then know only the current period.
+    matchup_periods: dict[int, tuple[int, ...]] = field(default_factory=dict[int, tuple[int, ...]])
 
     @property
     def starting_slot_counts(self) -> dict[int, int]:
@@ -410,8 +413,20 @@ class LeagueWeek:
     def matchup_tier(self, team_id: int) -> str | None:
         """``playoffTierType`` of *team_id*'s matchup this matchup period, or None if he has
         none (a bye, or eliminated): a missing matchup is a different answer from ``"NONE"``."""
+        return self.matchup_tier_in(team_id, self.matchup_period)
+
+    def matchup_period_of(self, scoring_period: int) -> int | None:
+        """The matchup period containing *scoring_period*, from ``matchup_periods``; None when
+        the mapping does not name it."""
+        for period, scoring in sorted(self.matchup_periods.items()):
+            if scoring_period in scoring:
+                return period
+        return None
+
+    def matchup_tier_in(self, team_id: int, matchup_period: int) -> str | None:
+        """As :meth:`matchup_tier`, for the schedule item of *matchup_period*."""
         for item in self.schedule:
-            if _int(item.get("matchupPeriodId")) != self.matchup_period:
+            if _int(item.get("matchupPeriodId")) != matchup_period:
                 continue
             for side in ("home", "away"):
                 team = item.get(side)
@@ -419,6 +434,25 @@ class LeagueWeek:
                     tier = item.get("playoffTierType")
                     return str(tier) if tier is not None else ""
         return None
+
+
+def parse_matchup_periods(settings: Mapping[str, Any]) -> dict[int, tuple[int, ...]]:
+    """``scheduleSettings.matchupPeriods`` ({"16": [16], "17": [17]}) with int keys. A key or
+    period that is not an integer is skipped; a missing or odd block gives an empty mapping."""
+    block = settings.get("scheduleSettings")
+    raw = block.get("matchupPeriods") if isinstance(block, dict) else None
+    out: dict[int, tuple[int, ...]] = {}
+    for key, periods in (raw if isinstance(raw, dict) else {}).items():
+        if not isinstance(periods, list):
+            continue
+        try:
+            period = int(key)
+        except (TypeError, ValueError):
+            continue
+        scoring = tuple(sorted({p for p in periods if _strict_int(p) is not None}))
+        if scoring:
+            out[period] = scoring
+    return out
 
 
 def parse_league_week(payload: Mapping[str, Any]) -> LeagueWeek:
@@ -441,6 +475,7 @@ def parse_league_week(payload: Mapping[str, Any]) -> LeagueWeek:
     teams = payload.get("teams")
     schedule = payload.get("schedule")
     return LeagueWeek(
+        matchup_periods=parse_matchup_periods(settings),
         scoring_period=int(scoring),
         matchup_period=int(matchup),
         teams=tuple(t for t in (teams if isinstance(teams, list) else []) if isinstance(t, dict)),
@@ -583,6 +618,146 @@ def parse_roster_entries(
             )
         )
     return out
+
+
+def parse_all_rosters(
+    payload: Mapping[str, Any], *, season: int, week: int
+) -> dict[int, list[RosterEntry]]:
+    """Every team's ``roster.entries[]`` of an mRoster payload, by team id. A team without an
+    integer id is skipped. Reads each entry with :func:`parse_roster_entries`, so a player is
+    the same record whoever's roster he is on."""
+    out: dict[int, list[RosterEntry]] = {}
+    teams = payload.get("teams")
+    for team in teams if isinstance(teams, list) else []:
+        if not isinstance(team, dict):
+            continue
+        team_id = _strict_int(team.get("id"))
+        if team_id is None:
+            continue
+        out[team_id] = parse_roster_entries(payload, team_id, season=season, week=week)
+    return out
+
+
+class TransactionItem(NamedTuple):
+    """One line of a transaction. ESPN uses -1 for "the pool" on ``from_team`` / ``to_team``."""
+
+    player_id: int
+    type: str  # ADD, DROP, ...
+    from_team: int | None
+    to_team: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class Transaction:
+    """One ``mTransactions2`` transaction. A cancel is its own transaction with
+    ``execution_type == "CANCEL"`` and ``related_id`` = the cancelled claim's id."""
+
+    id: str
+    team_id: int | None
+    type: str  # WAIVER, WAIVER_ERROR, FREEAGENT, ...
+    status: str  # EXECUTED, CANCELED, FAILED_PLAYERALREADYDROPPED, PENDING, ...
+    execution_type: str  # EXECUTE, CANCEL, ...
+    related_id: str | None
+    proposed_ms: int | None
+    process_ms: int | None
+    items: tuple[TransactionItem, ...]
+
+
+def _text(value: object) -> str:
+    return str(value) if value is not None else ""
+
+
+def parse_transactions(payload: Mapping[str, Any]) -> tuple[Transaction, ...]:
+    """``transactions[]`` as :class:`Transaction`, in the payload's order. An item without an
+    id is skipped; a missing text field is ``""`` and a missing time or team is None."""
+    raw = payload.get("transactions")
+    out: list[Transaction] = []
+    for t in raw if isinstance(raw, list) else []:
+        if not isinstance(t, dict) or t.get("id") in (None, ""):
+            continue
+        items: list[TransactionItem] = []
+        raw_items = t.get("items")
+        for it in raw_items if isinstance(raw_items, list) else []:
+            if not isinstance(it, dict):
+                continue
+            pid = _strict_int(it.get("playerId"))
+            if pid is None:
+                continue
+            items.append(
+                TransactionItem(
+                    pid,
+                    _text(it.get("type")),
+                    _strict_int(it.get("fromTeamId")),
+                    _strict_int(it.get("toTeamId")),
+                )
+            )
+        related = t.get("relatedTransactionId")
+        out.append(
+            Transaction(
+                id=str(t["id"]),
+                team_id=_strict_int(t.get("teamId")),
+                type=_text(t.get("type")),
+                status=_text(t.get("status")),
+                execution_type=_text(t.get("executionType")),
+                related_id=str(related) if related not in (None, "") else None,
+                proposed_ms=_strict_int(t.get("proposedDate")),
+                process_ms=_strict_int(t.get("processDate")),
+                items=tuple(items),
+            )
+        )
+    return tuple(out)
+
+
+def is_cancel_of(tx: Transaction, claim_id: str | int) -> bool:
+    """Is *tx* the cancel of claim *claim_id*? Ids are compared as text, so an int and its
+    string are the same id."""
+    return tx.execution_type == "CANCEL" and tx.related_id == str(claim_id)
+
+
+@dataclass(frozen=True, slots=True)
+class PoolStatus:
+    """A pool player's roster status and injury, from the raw ``get_player_pool`` list."""
+
+    player_id: int
+    on_team_id: int  # 0 when unrostered
+    pro_team_id: int
+    position_id: int
+    injury_status: str | None
+    name: str
+
+
+def parse_pool_statuses(players: Sequence[Mapping[str, Any]]) -> tuple[PoolStatus, ...]:
+    """Each pool item as :class:`PoolStatus`: ``onTeamId`` is on the item, the rest under
+    ``player``. An item without a player block or a positive id is skipped."""
+    out: list[PoolStatus] = []
+    for item in players:
+        player = item.get("player")
+        if not isinstance(player, dict):
+            continue
+        pid = _int(player.get("id", item.get("id")))
+        if pid <= 0:
+            continue
+        injury = player.get("injuryStatus")
+        out.append(
+            PoolStatus(
+                player_id=pid,
+                # absent reads as unrostered, as parse_free_agents does
+                on_team_id=_int(item["onTeamId"]) if item.get("onTeamId") is not None else 0,
+                pro_team_id=_int(player.get("proTeamId")),
+                position_id=_int(player.get("defaultPositionId")),
+                injury_status=str(injury) if injury else None,
+                name=str(player.get("fullName") or pid),
+            )
+        )
+    return tuple(out)
+
+
+TRANSACTION_TYPES = ("WAIVER", "WAIVER_ERROR", "FREEAGENT")
+
+
+def transactions_filter() -> str:
+    """The X-Fantasy-Filter for ``mTransactions2`` (shape proven live by Haven's spike)."""
+    return json.dumps({"transactions": {"filterType": {"value": list(TRANSACTION_TYPES)}}})
 
 
 @dataclass(frozen=True, slots=True)
@@ -801,6 +976,24 @@ def build_waiver_body(
             {"playerId": add_id, "type": "ADD", "toTeamId": team_id},
             {"playerId": drop_id, "type": "DROP", "fromTeamId": team_id},
         ],
+    }
+
+
+def build_waiver_cancel_body(
+    *, team_id: int, member_id: str, week: int, claim_id: str | int
+) -> dict[str, Any]:
+    """The body that cancels claim *claim_id*: the claim body with executionType CANCEL,
+    ``relatedTransactionId`` and no items (proven live by the spike)."""
+    return {
+        "isLeagueManager": False,
+        "teamId": team_id,
+        "type": "WAIVER",
+        "memberId": member_id,
+        "scoringPeriodId": week,
+        "executionType": "CANCEL",
+        "relatedTransactionId": claim_id,
+        "bidAmount": 0,
+        "items": [],
     }
 
 
@@ -1745,6 +1938,28 @@ class EspnAdapter:
             weeks=weeks,
         )
 
+    def get_all_rosters(self, config: LeagueConfig, week: int) -> dict[int, list[RosterEntry]]:
+        """Every team's roster for *week*, by team id (one mRoster read)."""
+        return parse_all_rosters(
+            self.get_roster_payload(config, week), season=config.season, week=week
+        )
+
+    def get_transactions(self, config: LeagueConfig, period: int) -> tuple[Transaction, ...]:
+        """WAIVER, WAIVER_ERROR and FREEAGENT transactions of scoring period *period*
+        (``view=mTransactions2``). ``_request`` rather than ``_get``: only it can pass
+        ``scoringPeriodId``; the ``_`` cache buster is as in :meth:`get_roster_payload`."""
+        resp = self._request(
+            config,
+            ["mTransactions2"],
+            headers={"X-Fantasy-Filter": transactions_filter()},
+            extra_params=[("scoringPeriodId", str(period)), ("_", str(time.time_ns()))],
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        if not isinstance(payload, dict):
+            raise EspnDataError("ESPN transactions read was not a JSON object.")
+        return parse_transactions(payload)
+
     def get_pro_schedule(self, config: LeagueConfig) -> ProSchedule:
         """Every NFL team's kickoff per scoring period (``view=proTeamSchedules_wl``).
 
@@ -1828,5 +2043,17 @@ class EspnAdapter:
             raise EspnAuthError(_auth_missing(config))
         body = build_waiver_body(
             team_id=team_id, member_id=self._swid, week=week, add_id=add_id, drop_id=drop_id
+        )
+        return self._post_transaction(config, body)
+
+    def post_waiver_cancel(
+        self, config: LeagueConfig, team_id: int, week: int, claim_id: str | int
+    ) -> httpx.Response:
+        """POST the cancel of claim *claim_id* for *team_id*. Returns the raw answer; the
+        caller judges it, as with :meth:`post_waiver_claim`."""
+        if not self._swid or not self._espn_s2:
+            raise EspnAuthError(_auth_missing(config))
+        body = build_waiver_cancel_body(
+            team_id=team_id, member_id=self._swid, week=week, claim_id=claim_id
         )
         return self._post_transaction(config, body)

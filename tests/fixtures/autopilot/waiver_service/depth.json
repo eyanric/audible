@@ -1,0 +1,26 @@
+[
+ {
+  "gsis_id": "00-8001",
+  "pos_abb": "RB",
+  "pos_rank": 1,
+  "team": "NYJ"
+ },
+ {
+  "gsis_id": "00-8002",
+  "pos_abb": "RB",
+  "pos_rank": 2,
+  "team": "NYJ"
+ },
+ {
+  "gsis_id": "00-9101",
+  "pos_abb": "RB",
+  "pos_rank": 3,
+  "team": "NYJ"
+ },
+ {
+  "gsis_id": "00-9102",
+  "pos_abb": "RB",
+  "pos_rank": 1,
+  "team": "BUF"
+ }
+]
