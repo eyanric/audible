@@ -1,0 +1,124 @@
+{
+ "id": 6012,
+ "schedule": [
+  {
+   "away": {
+    "teamId": 2
+   },
+   "home": {
+    "teamId": 1
+   },
+   "matchupPeriodId": 15,
+   "playoffTierType": "NONE"
+  },
+  {
+   "away": {
+    "teamId": 3
+   },
+   "home": {
+    "teamId": 1
+   },
+   "matchupPeriodId": 16,
+   "playoffTierType": "NONE"
+  },
+  {
+   "away": {
+    "teamId": 4
+   },
+   "home": {
+    "teamId": 1
+   },
+   "matchupPeriodId": 17,
+   "playoffTierType": "WINNERS_BRACKET"
+  },
+  {
+   "away": {
+    "teamId": 3
+   },
+   "home": {
+    "teamId": 2
+   },
+   "matchupPeriodId": 17,
+   "playoffTierType": "WINNERS_BRACKET"
+  }
+ ],
+ "seasonId": 2026,
+ "settings": {
+  "name": "Fixture League",
+  "rosterSettings": {
+   "lineupLocktimeType": "INDIVIDUAL_GAME",
+   "lineupSlotCounts": {
+    "0": 1,
+    "16": 1,
+    "17": 1,
+    "2": 2,
+    "20": 7,
+    "21": 1,
+    "23": 1,
+    "4": 2,
+    "6": 1
+   }
+  },
+  "scheduleSettings": {
+   "matchupPeriods": {
+    "15": [
+     15
+    ],
+    "16": [
+     16
+    ],
+    "17": [
+     17
+    ]
+   }
+  },
+  "size": 4
+ },
+ "status": {
+  "currentMatchupPeriod": 17,
+  "latestScoringPeriod": 17
+ },
+ "teams": [
+  {
+   "id": 1,
+   "owners": [
+    "{FIXTURE-SWID-AAAAAAAA-0000-0000-0000-000000000001}"
+   ],
+   "primaryOwner": "{FIXTURE-SWID-AAAAAAAA-0000-0000-0000-000000000001}",
+   "transactionCounter": {
+    "acquisitions": 2
+   },
+   "waiverRank": 3
+  },
+  {
+   "id": 2,
+   "owners": [
+    "{OTHER-2}"
+   ],
+   "transactionCounter": {
+    "acquisitions": 5
+   },
+   "waiverRank": 1
+  },
+  {
+   "id": 3,
+   "owners": [
+    "{OTHER-3}"
+   ],
+   "transactionCounter": {
+    "acquisitions": 1
+   },
+   "waiverRank": 2
+  },
+  {
+   "id": 4,
+   "owners": [
+    "{OTHER-4}"
+   ],
+   "transactionCounter": {
+    "acquisitions": 0
+   },
+   "waiverRank": 4
+  }
+ ]
+}

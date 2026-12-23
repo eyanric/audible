@@ -1,0 +1,1325 @@
+{
+ "id": 6012,
+ "scoringPeriodId": 17,
+ "seasonId": 2026,
+ "teams": [
+  {
+   "id": 1,
+   "roster": {
+    "entries": [
+     {
+      "lineupSlotId": 0,
+      "playerId": 101,
+      "playerPoolEntry": {
+       "id": 101,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 1,
+        "eligibleSlots": [
+         0,
+         20,
+         21
+        ],
+        "fullName": "Quinn Back",
+        "id": 101,
+        "proTeamId": 101,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 20.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 20,
+      "playerId": 102,
+      "playerPoolEntry": {
+       "id": 102,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 1,
+        "eligibleSlots": [
+         0,
+         20,
+         21
+        ],
+        "fullName": "Backup QB",
+        "id": 102,
+        "proTeamId": 102,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 15.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 2,
+      "playerId": 201,
+      "playerPoolEntry": {
+       "id": 201,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 2,
+        "eligibleSlots": [
+         2,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Rudy Runner",
+        "id": 201,
+        "proTeamId": 201,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 14.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 2,
+      "playerId": 202,
+      "playerPoolEntry": {
+       "id": 202,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 2,
+        "eligibleSlots": [
+         2,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Rick Rusher",
+        "id": 202,
+        "proTeamId": 202,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 12.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 20,
+      "playerId": 203,
+      "playerPoolEntry": {
+       "id": 203,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 2,
+        "eligibleSlots": [
+         2,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Ben Benchrb",
+        "id": 203,
+        "proTeamId": 203,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 5.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 20,
+      "playerId": 204,
+      "playerPoolEntry": {
+       "id": 204,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 2,
+        "eligibleSlots": [
+         2,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Dee Depth",
+        "id": 204,
+        "proTeamId": 204,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 9.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 4,
+      "playerId": 301,
+      "playerPoolEntry": {
+       "id": 301,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 3,
+        "eligibleSlots": [
+         4,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Wes Wideout",
+        "id": 301,
+        "proTeamId": 301,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 15.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 4,
+      "playerId": 302,
+      "playerPoolEntry": {
+       "id": 302,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 3,
+        "eligibleSlots": [
+         4,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Will Receiver",
+        "id": 302,
+        "proTeamId": 302,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 11.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 23,
+      "playerId": 303,
+      "playerPoolEntry": {
+       "id": 303,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 3,
+        "eligibleSlots": [
+         4,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Flex Flyer",
+        "id": 303,
+        "proTeamId": 303,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 10.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 20,
+      "playerId": 304,
+      "playerPoolEntry": {
+       "id": 304,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 3,
+        "eligibleSlots": [
+         4,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Benchy Wr",
+        "id": 304,
+        "proTeamId": 304,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 6.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 6,
+      "playerId": 401,
+      "playerPoolEntry": {
+       "id": 401,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 4,
+        "eligibleSlots": [
+         6,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Tom Tight",
+        "id": 401,
+        "proTeamId": 401,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 9.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 20,
+      "playerId": 402,
+      "playerPoolEntry": {
+       "id": 402,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 4,
+        "eligibleSlots": [
+         6,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Backup Te",
+        "id": 402,
+        "proTeamId": 402,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 4.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 16,
+      "playerId": 501,
+      "playerPoolEntry": {
+       "id": 501,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 16,
+        "eligibleSlots": [
+         16,
+         20,
+         21
+        ],
+        "fullName": "Dee Fense",
+        "id": 501,
+        "proTeamId": 501,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 7.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 17,
+      "playerId": 601,
+      "playerPoolEntry": {
+       "id": 601,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 5,
+        "eligibleSlots": [
+         17,
+         20,
+         21
+        ],
+        "fullName": "Kit Kicker",
+        "id": 601,
+        "proTeamId": 601,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 8.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "roster": {
+    "entries": [
+     {
+      "lineupSlotId": 0,
+      "playerId": 1101,
+      "playerPoolEntry": {
+       "id": 1101,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 1,
+        "eligibleSlots": [
+         0,
+         20,
+         21
+        ],
+        "fullName": "Two Qb",
+        "id": 1101,
+        "injuryStatus": "OUT",
+        "proTeamId": 1101,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 18.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 2,
+      "playerId": 1201,
+      "playerPoolEntry": {
+       "id": 1201,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 2,
+        "eligibleSlots": [
+         2,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Two Rb A",
+        "id": 1201,
+        "proTeamId": 1201,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 11.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 2,
+      "playerId": 1202,
+      "playerPoolEntry": {
+       "id": 1202,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 2,
+        "eligibleSlots": [
+         2,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Two Rb B",
+        "id": 1202,
+        "proTeamId": 1202,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 9.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 4,
+      "playerId": 1301,
+      "playerPoolEntry": {
+       "id": 1301,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 3,
+        "eligibleSlots": [
+         4,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Two Wr A",
+        "id": 1301,
+        "proTeamId": 1301,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 12.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 4,
+      "playerId": 1302,
+      "playerPoolEntry": {
+       "id": 1302,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 3,
+        "eligibleSlots": [
+         4,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Two Wr B",
+        "id": 1302,
+        "proTeamId": 1302,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 8.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 6,
+      "playerId": 1401,
+      "playerPoolEntry": {
+       "id": 1401,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 4,
+        "eligibleSlots": [
+         6,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Two Te",
+        "id": 1401,
+        "proTeamId": 1401,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 7.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 16,
+      "playerId": 1501,
+      "playerPoolEntry": {
+       "id": 1501,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 16,
+        "eligibleSlots": [
+         16,
+         20,
+         21
+        ],
+        "fullName": "Two Dst",
+        "id": 1501,
+        "proTeamId": 1501,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 6.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 3,
+   "roster": {
+    "entries": [
+     {
+      "lineupSlotId": 0,
+      "playerId": 2101,
+      "playerPoolEntry": {
+       "id": 2101,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 1,
+        "eligibleSlots": [
+         0,
+         20,
+         21
+        ],
+        "fullName": "Three Qb",
+        "id": 2101,
+        "proTeamId": 2101,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 17.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 2,
+      "playerId": 2201,
+      "playerPoolEntry": {
+       "id": 2201,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 2,
+        "eligibleSlots": [
+         2,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Three Rb A",
+        "id": 2201,
+        "proTeamId": 2201,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 11.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 2,
+      "playerId": 2202,
+      "playerPoolEntry": {
+       "id": 2202,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 2,
+        "eligibleSlots": [
+         2,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Three Rb B",
+        "id": 2202,
+        "proTeamId": 2202,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 9.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 4,
+      "playerId": 2301,
+      "playerPoolEntry": {
+       "id": 2301,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 3,
+        "eligibleSlots": [
+         4,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Three Wr A",
+        "id": 2301,
+        "proTeamId": 2301,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 12.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 4,
+      "playerId": 2302,
+      "playerPoolEntry": {
+       "id": 2302,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 3,
+        "eligibleSlots": [
+         4,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Three Wr B",
+        "id": 2302,
+        "proTeamId": 2302,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 8.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 6,
+      "playerId": 2401,
+      "playerPoolEntry": {
+       "id": 2401,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 4,
+        "eligibleSlots": [
+         6,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Three Te",
+        "id": 2401,
+        "proTeamId": 2401,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 7.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 16,
+      "playerId": 2501,
+      "playerPoolEntry": {
+       "id": 2501,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 16,
+        "eligibleSlots": [
+         16,
+         20,
+         21
+        ],
+        "fullName": "Three Dst",
+        "id": 2501,
+        "proTeamId": 2501,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 6.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 17,
+      "playerId": 2601,
+      "playerPoolEntry": {
+       "id": 2601,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 5,
+        "eligibleSlots": [
+         17,
+         20,
+         21
+        ],
+        "fullName": "Three K",
+        "id": 2601,
+        "proTeamId": 2601,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 7.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 4,
+   "roster": {
+    "entries": [
+     {
+      "lineupSlotId": 0,
+      "playerId": 3101,
+      "playerPoolEntry": {
+       "id": 3101,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 1,
+        "eligibleSlots": [
+         0,
+         20,
+         21
+        ],
+        "fullName": "Four Qb",
+        "id": 3101,
+        "proTeamId": 3101,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 17.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 2,
+      "playerId": 3201,
+      "playerPoolEntry": {
+       "id": 3201,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 2,
+        "eligibleSlots": [
+         2,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Four Rb A",
+        "id": 3201,
+        "proTeamId": 3201,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 11.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 4,
+      "playerId": 3301,
+      "playerPoolEntry": {
+       "id": 3301,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 3,
+        "eligibleSlots": [
+         4,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Four Wr A",
+        "id": 3301,
+        "proTeamId": 3301,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 12.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 4,
+      "playerId": 3302,
+      "playerPoolEntry": {
+       "id": 3302,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 3,
+        "eligibleSlots": [
+         4,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Four Wr B",
+        "id": 3302,
+        "proTeamId": 3302,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 8.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 6,
+      "playerId": 3401,
+      "playerPoolEntry": {
+       "id": 3401,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 4,
+        "eligibleSlots": [
+         6,
+         23,
+         20,
+         21
+        ],
+        "fullName": "Four Te",
+        "id": 3401,
+        "proTeamId": 3401,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 0.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 16,
+      "playerId": 3501,
+      "playerPoolEntry": {
+       "id": 3501,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 16,
+        "eligibleSlots": [
+         16,
+         20,
+         21
+        ],
+        "fullName": "Four Dst",
+        "id": 3501,
+        "proTeamId": 3501,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 6.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     },
+     {
+      "lineupSlotId": 17,
+      "playerId": 3601,
+      "playerPoolEntry": {
+       "id": 3601,
+       "lineupLocked": false,
+       "player": {
+        "defaultPositionId": 5,
+        "eligibleSlots": [
+         17,
+         20,
+         21
+        ],
+        "fullName": "Four K",
+        "id": 3601,
+        "proTeamId": 3601,
+        "stats": [
+         {
+          "appliedTotal": 100.0,
+          "scoringPeriodId": 0,
+          "seasonId": 2026,
+          "statSourceId": 0,
+          "statSplitTypeId": 0
+         },
+         {
+          "appliedTotal": 7.0,
+          "scoringPeriodId": 17,
+          "seasonId": 2026,
+          "statSourceId": 1,
+          "statSplitTypeId": 1
+         }
+        ]
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "roster": {
+    "entries": []
+   }
+  }
+ ]
+}

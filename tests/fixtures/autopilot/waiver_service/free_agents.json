@@ -1,0 +1,194 @@
+{
+ "players": [
+  {
+   "id": 9101,
+   "onTeamId": 0,
+   "player": {
+    "defaultPositionId": 2,
+    "eligibleSlots": [
+     2,
+     23,
+     20,
+     21
+    ],
+    "fullName": "Adam Add",
+    "id": 9101,
+    "ownership": {
+     "percentChange": 4.0,
+     "percentOwned": 12.0
+    },
+    "proTeamId": 30,
+    "stats": [
+     {
+      "appliedTotal": 100.0,
+      "scoringPeriodId": 0,
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0
+     },
+     {
+      "appliedTotal": 11.0,
+      "scoringPeriodId": 17,
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1
+     }
+    ]
+   },
+   "status": "WAIVERS",
+   "waiverProcessDate": 1798617600000
+  },
+  {
+   "id": 9102,
+   "onTeamId": 0,
+   "player": {
+    "defaultPositionId": 2,
+    "eligibleSlots": [
+     2,
+     23,
+     20,
+     21
+    ],
+    "fullName": "Bob Back",
+    "id": 9102,
+    "ownership": {
+     "percentChange": 0.5,
+     "percentOwned": 12.0
+    },
+    "proTeamId": 31,
+    "stats": [
+     {
+      "appliedTotal": 100.0,
+      "scoringPeriodId": 0,
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0
+     },
+     {
+      "appliedTotal": 9.5,
+      "scoringPeriodId": 17,
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1
+     }
+    ]
+   },
+   "status": "WAIVERS",
+   "waiverProcessDate": 1798617600000
+  },
+  {
+   "id": 9103,
+   "onTeamId": 0,
+   "player": {
+    "defaultPositionId": 3,
+    "eligibleSlots": [
+     4,
+     23,
+     20,
+     21
+    ],
+    "fullName": "Cy Cold",
+    "id": 9103,
+    "ownership": {
+     "percentChange": 0.0,
+     "percentOwned": 12.0
+    },
+    "proTeamId": 32,
+    "stats": [
+     {
+      "appliedTotal": 100.0,
+      "scoringPeriodId": 0,
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0
+     },
+     {
+      "appliedTotal": 4.0,
+      "scoringPeriodId": 17,
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1
+     }
+    ]
+   },
+   "status": "WAIVERS",
+   "waiverProcessDate": 1798617600000
+  },
+  {
+   "id": 9104,
+   "onTeamId": 0,
+   "player": {
+    "defaultPositionId": 2,
+    "eligibleSlots": [
+     2,
+     23,
+     20,
+     21
+    ],
+    "fullName": "Free Fred",
+    "id": 9104,
+    "ownership": {
+     "percentChange": 0.0,
+     "percentOwned": 12.0
+    },
+    "proTeamId": 33,
+    "stats": [
+     {
+      "appliedTotal": 100.0,
+      "scoringPeriodId": 0,
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0
+     },
+     {
+      "appliedTotal": 12.0,
+      "scoringPeriodId": 17,
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1
+     }
+    ]
+   },
+   "status": "FREEAGENT"
+  },
+  {
+   "id": 9105,
+   "onTeamId": 0,
+   "player": {
+    "defaultPositionId": 2,
+    "eligibleSlots": [
+     2,
+     23,
+     20,
+     21
+    ],
+    "fullName": "Hurt Hal",
+    "id": 9105,
+    "injuryStatus": "OUT",
+    "ownership": {
+     "percentChange": 0.0,
+     "percentOwned": 12.0
+    },
+    "proTeamId": 34,
+    "stats": [
+     {
+      "appliedTotal": 100.0,
+      "scoringPeriodId": 0,
+      "seasonId": 2026,
+      "statSourceId": 0,
+      "statSplitTypeId": 0
+     },
+     {
+      "appliedTotal": 13.0,
+      "scoringPeriodId": 17,
+      "seasonId": 2026,
+      "statSourceId": 1,
+      "statSplitTypeId": 1
+     }
+    ]
+   },
+   "status": "WAIVERS",
+   "waiverProcessDate": 1798617600000
+  }
+ ]
+}

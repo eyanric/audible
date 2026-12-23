@@ -1,0 +1,113 @@
+{
+ "transactions": [
+  {
+   "executionType": "EXECUTE",
+   "id": "tx-1",
+   "items": [
+    {
+     "fromTeamId": -1,
+     "playerId": 7001,
+     "toTeamId": 2,
+     "type": "ADD"
+    },
+    {
+     "fromTeamId": 2,
+     "playerId": 7002,
+     "toTeamId": -1,
+     "type": "DROP"
+    }
+   ],
+   "processDate": 1798304400000,
+   "proposedDate": 1798218000000,
+   "scoringPeriodId": 16,
+   "status": "EXECUTED",
+   "teamId": 2,
+   "type": "WAIVER"
+  },
+  {
+   "executionType": "EXECUTE",
+   "id": "tx-2",
+   "items": [
+    {
+     "fromTeamId": -1,
+     "playerId": 7003,
+     "toTeamId": 3,
+     "type": "ADD"
+    }
+   ],
+   "proposedDate": 1798390800000,
+   "scoringPeriodId": 16,
+   "status": "CANCELED",
+   "teamId": 3,
+   "type": "WAIVER"
+  },
+  {
+   "executionType": "CANCEL",
+   "id": "tx-3",
+   "items": [],
+   "proposedDate": 1798390801000,
+   "relatedTransactionId": "tx-2",
+   "scoringPeriodId": 16,
+   "status": "CANCELED",
+   "teamId": 3,
+   "type": "WAIVER"
+  },
+  {
+   "executionType": "EXECUTE",
+   "id": "tx-4",
+   "items": [
+    {
+     "fromTeamId": -1,
+     "playerId": 7004,
+     "toTeamId": 4,
+     "type": "ADD"
+    }
+   ],
+   "processDate": 1798390805000,
+   "proposedDate": 1798390800000,
+   "scoringPeriodId": 16,
+   "status": "FAILED_PLAYERALREADYDROPPED",
+   "teamId": 4,
+   "type": "WAIVER_ERROR"
+  },
+  {
+   "executionType": "EXECUTE",
+   "id": "tx-5",
+   "items": [
+    {
+     "fromTeamId": -1,
+     "playerId": 7005,
+     "toTeamId": 4,
+     "type": "ADD"
+    }
+   ],
+   "processDate": 1796835600000,
+   "proposedDate": 1796835600000,
+   "scoringPeriodId": 14,
+   "status": "EXECUTED",
+   "teamId": 4,
+   "type": "FREEAGENT"
+  },
+  {
+   "status": "EXECUTED",
+   "teamId": 2,
+   "type": "WAIVER"
+  },
+  {
+   "executionType": "EXECUTE",
+   "id": 42,
+   "items": [
+    {
+     "playerId": "x",
+     "type": "ADD"
+    },
+    {
+     "playerId": 7006,
+     "type": "ADD"
+    }
+   ],
+   "status": "EXECUTED",
+   "type": "WAIVER"
+  }
+ ]
+}
