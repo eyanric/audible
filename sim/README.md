@@ -24,6 +24,17 @@ gave 104 failed, 279 passed, 295 skipped, 9 errors in 26 s. Two causes:
 
 The gates for G-OCC, G-NEED and G-BYE passed in that run.
 
+**Status on 2026-12-25 (clean checkout, no pinned data, after the last four failures were
+settled).** `uv run python -m pytest sim -m slow -p no:cacheprovider` gives 0 failed, 344 passed,
+405 skipped in 25 s. Each skip that comes from absent data names the file it needed. The last four
+reds were all the same absence reported in a way `sim/conftest.py` did not recognise: the FFA
+loader now raises `MissingPin` for a season's CSV that is not on disk, `runner.preflight` raises
+its missing-pin refusal `from` the `MissingPin` (and refuses a config that is wrong in itself, such
+as one without the shuffle arm, before it resolves any pinned file), and
+`test_the_fit_set_and_the_draft_set_are_different_sets` raises `MissingPin` when no season's draft
+file exists in either cache root (one file present and its assertions run as before). With
+`AUDIBLE_SIM_PINS=1` nothing is converted and the data-dependent gates fail again.
+
 Defects were found by a human noticing a bad recommendation mid-draft, across three drafts.
 This package reproduces them offline, deterministically, from hand-built board and roster
 states — so that fixes have something to turn green, and so a further defect of the same

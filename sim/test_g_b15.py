@@ -80,6 +80,21 @@ def test_the_fit_set_and_the_draft_set_are_different_sets(mods) -> None:
         assert season not in room.SEASONS
     from . import LIVE_CACHE, SIM_CACHE
 
+    # No season's draft in either root means the git-ignored data is not on this machine, which
+    # says nothing about the fit set. Raised, not skipped here, so conftest decides (and the
+    # strict switch turns it back into a failure). ONE file present and the loop below runs.
+    looked_for = [
+        root / f"espn_draft_{room.LEAGUE_ID}_{season}.json"
+        for season in room.RUNNABLE_SEASONS
+        for root in (SIM_CACHE, LIVE_CACHE)
+    ]
+    if not any(p.exists() for p in looked_for):
+        raise room.MissingPin(
+            f"no completed {room.LEAGUE_ID} draft for any season is pinned in {SIM_CACHE} or "
+            f"{LIVE_CACHE}; looked for: {', '.join(str(p) for p in looked_for)}",
+            looked_for,
+        )
+
     for season in room.RUNNABLE_SEASONS:
         drafted = any(
             (root / f"espn_draft_{room.LEAGUE_ID}_{season}.json").exists()

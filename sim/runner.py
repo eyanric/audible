@@ -381,30 +381,11 @@ def preflight(config: RunConfig) -> dict[str, dict[str, str]]:
     THE WHOLE POINT IS THAT THIS RUNS FIRST. Checksumming here costs a couple of seconds and
     buys the guarantee that the run cannot die mid-sweep on a file that was never there.
     """
-    pins: dict[str, dict[str, str]] = {}
-    for name in required_inputs(config):
-        try:
-            path, root = room.resolve_input(name)
-        except FileNotFoundError:
-            raise SystemExit(
-                f"PREFLIGHT FAILED: {name} is pinned in neither {SIM_CACHE} nor {LIVE_CACHE}.\n"
-                f"  For a player_stats frame, run:\n"
-                f"    uv run --extra nflverse python -m sim.backfill\n"
-                f"  Nothing is substituted for a missing input."
-            ) from None
-        pins[name] = {
-            "root": root,
-            "sha256": artifact.sha256_file(path),
-            "bytes": str(path.stat().st_size),
-        }
+    # Everything that needs only the config comes BEFORE any pinned file is resolved: a config
+    # that is wrong in itself must be refused for that, not for data it was never going to use.
     league_path = REPO / "leagues" / f"{config.league}.toml"
     if not league_path.exists():
         raise SystemExit(f"PREFLIGHT FAILED: no league config at {league_path}")
-    pins[f"leagues/{config.league}.toml"] = {
-        "root": "repo",
-        "sha256": artifact.sha256_file(league_path),
-        "bytes": str(league_path.stat().st_size),
-    }
     if not 1 <= config.seat <= room.TEAMS:
         raise SystemExit(
             f"PREFLIGHT FAILED: seat {config.seat} is outside 1..{room.TEAMS}"
@@ -428,6 +409,29 @@ def preflight(config: RunConfig) -> dict[str, dict[str, str]]:
             f"the machinery is sound, and `adp` is the skill baseline that says whether "
             f"beating the bots is an achievement. A report without all four is not readable."
         )
+    pins: dict[str, dict[str, str]] = {}
+    for name in required_inputs(config):
+        try:
+            path, root = room.resolve_input(name)
+        except FileNotFoundError as exc:
+            # `from exc`, not `from None`: sim/conftest.py reads the cause to tell "the
+            # git-ignored data is not on this machine" (a MissingPin) from a real failure.
+            raise SystemExit(
+                f"PREFLIGHT FAILED: {name} is pinned in neither {SIM_CACHE} nor {LIVE_CACHE}.\n"
+                f"  For a player_stats frame, run:\n"
+                f"    uv run --extra nflverse python -m sim.backfill\n"
+                f"  Nothing is substituted for a missing input."
+            ) from exc
+        pins[name] = {
+            "root": root,
+            "sha256": artifact.sha256_file(path),
+            "bytes": str(path.stat().st_size),
+        }
+    pins[f"leagues/{config.league}.toml"] = {
+        "root": "repo",
+        "sha256": artifact.sha256_file(league_path),
+        "bytes": str(league_path.stat().st_size),
+    }
     return pins
 
 

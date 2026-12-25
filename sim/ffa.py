@@ -268,9 +268,13 @@ class SeasonFFA:
 def _path(season: int, template: str) -> Path:
     path = FFA_DIR / template.format(season=season)
     if not path.exists():
-        raise FileNotFoundError(
+        # MissingPin is a FileNotFoundError, so every existing `except` still catches it; it
+        # additionally lets sim/conftest.py tell "the gitignored CSV is not here" from a real
+        # failure. `room` is already imported above and does not import this module.
+        raise room.MissingPin(
             f"{path} is not on disk. The FFA CSVs are gitignored and subscription-derived; "
-            f"see sim/data/ffa/README.md. Nothing is substituted for a missing season."
+            f"see sim/data/ffa/README.md. Nothing is substituted for a missing season.",
+            [path],
         )
     return path
 

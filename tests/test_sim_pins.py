@@ -128,3 +128,42 @@ def test_an_explicit_cause_that_is_a_missing_pin_is_skipped(tmp_path: Path) -> N
     )
     assert code == 0, out
     assert "1 skipped" in out and "pinned data absent" in out, out
+
+
+_REFUSED_FROM_A_PIN = """
+def test_gate():
+    try:
+        room.resolve_input("nflverse/never_pinned.parquet")
+    except MissingPin as exc:
+        raise SystemExit("PREFLIGHT FAILED: a pinned input is absent") from exc
+"""
+
+
+def test_a_refusal_raised_from_a_missing_pin_is_skipped(tmp_path: Path) -> None:
+    # What `runner.preflight` does: a SystemExit whose explicit cause is the MissingPin.
+    code, out = _run(tmp_path, _REFUSED_FROM_A_PIN)
+    assert code == 0, out
+    assert "1 skipped" in out and "pinned data absent" in out, out
+    assert str(tmp_path / "sim-cache" / "nflverse" / "never_pinned.parquet") in out, out
+
+
+def test_a_refusal_raised_from_a_missing_pin_fails_with_the_strict_switch(tmp_path: Path) -> None:
+    code, out = _run(tmp_path, _REFUSED_FROM_A_PIN, strict=True)
+    assert code == 1, out
+    assert "1 failed" in out and "skipped" not in out, out
+
+
+def test_a_refusal_that_hides_its_cause_still_fails(tmp_path: Path) -> None:
+    # `from None` is the old preflight: the cause is gone, so the failure cannot be told apart.
+    code, out = _run(
+        tmp_path,
+        """
+        def test_gate():
+            try:
+                room.resolve_input("nflverse/never_pinned.parquet")
+            except MissingPin:
+                raise SystemExit("PREFLIGHT FAILED") from None
+        """,
+    )
+    assert code == 1, out
+    assert "1 failed" in out and "skipped" not in out, out
