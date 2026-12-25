@@ -28,6 +28,7 @@ import httpx
 from ..adapters.espn import (
     BENCH_LINEUP_SLOT,
     IR_LINEUP_SLOT,
+    KNOWN_PLAYOFF_TIERS,
     LINEUP_SLOT_TO_NAME,
     WRITABLE_PLAYOFF_TIERS,
     EspnAdapter,
@@ -39,7 +40,13 @@ from ..adapters.espn import (
 )
 from ..config import LeagueConfig, load_all_leagues
 from ..draft.sync import espn_my_team_id
-from .lineup import LineupMove, LineupResult, QuestionableStarter, solve_lineup
+from .lineup import (
+    UNSTARTABLE_STATUSES,
+    LineupMove,
+    LineupResult,
+    QuestionableStarter,
+    solve_lineup,
+)
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -193,6 +200,9 @@ def _schedule_to_json(schedule: ProSchedule, fetched_ms: int) -> dict[str, objec
             str(team): {str(week): ms for week, ms in games.items()}
             for team, games in schedule.kickoffs.items()
         },
+        # a game with no usable date, apart from `kickoffs` so that file keeps its shape and
+        # code that does not know this key still loads it
+        "unknown_games": sorted([team, week] for team, week in schedule.unknown_games),
     }
 
 
@@ -214,9 +224,14 @@ def _schedule_from_json(raw: object, season: int, now_ms: int) -> ProSchedule | 
             int(team): {int(week): int(ms) for week, ms in games.items()}
             for team, games in cast("dict[str, dict[str, int]]", kickoffs).items()
         }
+        # absent in a file an older run wrote: no unknown game
+        unknown = frozenset(
+            (int(team), int(week))
+            for team, week in cast("list[list[int]]", data.get("unknown_games", []))
+        )
     except (TypeError, ValueError, AttributeError):
         return None
-    return ProSchedule(season=season, kickoffs=parsed)
+    return ProSchedule(season=season, kickoffs=parsed, unknown_games=unknown)
 
 
 # --- the run -----------------------------------------------------------------------------
@@ -239,6 +254,8 @@ class RunState:
     adapters: dict[str, EspnAdapter] = field(default_factory=dict[str, EspnAdapter])
     stopped_this_run: bool = False
     errors: int = 0
+    # seasons whose schedule was already re-read in this pass (one extra read at most, good or not)
+    rereads: set[int] = field(default_factory=set[int])
 
     @property
     def mode(self) -> str:
@@ -456,8 +473,24 @@ def _run_league(run: RunState, config: LeagueConfig) -> None:
     except EspnAuthError:
         notice_401(run, config, nfl_week)
         return
-    kickoffs = run.schedules[config.season].week_kickoffs(nfl_week)
-    result = solve_lineup(roster, week.starting_slot_counts, nfl_week, run.now_ms, kickoffs)
+    schedule = run.schedules[config.season]
+    kickoffs = schedule.week_kickoffs(nfl_week)
+    unknown = schedule.unknown_teams(nfl_week)
+    result = solve_lineup(
+        roster, week.starting_slot_counts, nfl_week, run.now_ms, kickoffs, unknown
+    )
+    if writable and _lock_disputed(roster, kickoffs, week.starting_slot_counts, run.now_ms):
+        # An unstartable starter whose game the cached schedule says is over, though ESPN has not
+        # locked him: the schedule may be stale (a game moved). Read it again, once, and decide
+        # again; if his kickoff is still past, he is left alone and `stuck` says so.
+        fresh = _reread_schedule(run, config)
+        if fresh is not None:
+            schedule = fresh
+            kickoffs = schedule.week_kickoffs(nfl_week)
+            unknown = schedule.unknown_teams(nfl_week)
+            result = solve_lineup(
+                roster, week.starting_slot_counts, nfl_week, run.now_ms, kickoffs, unknown
+            )
     pro_kick = {e.player_id: kickoffs.get(e.pro_team_id) for e in roster}
 
     # News is garnish and costs a request each: only for the players a notice would name.
@@ -465,6 +498,8 @@ def _run_league(run: RunState, config: LeagueConfig) -> None:
     named |= {q.player_id for q in result.questionable}
     headlines: dict[int, str] = {}
     for player_id in sorted(named):
+        if player_id < 0:
+            continue  # a team defense (negative id) has no player news
         headline = run.news.latest_headline(player_id)
         if headline:
             headlines[player_id] = headline
@@ -484,7 +519,16 @@ def _run_league(run: RunState, config: LeagueConfig) -> None:
             else f"read-only this period (matchup tier {tier!r})"
         )
         run.console.say(f"{config.key}: {why}; {len(result.moves)} move(s) not considered")
+        if (
+            config.key not in READ_ONLY_LEAGUES
+            and not season_over
+            and tier is not None
+            and tier not in KNOWN_PLAYOFF_TIERS
+        ):
+            _tier_notice(run, config, nfl_week, tier, bucket)
         return
+
+    _odd_notice(run, config, nfl_week, roster, result, bucket)
 
     plural = "s" if len(result.moves) != 1 else ""
     # STOP was read once at the start of the pass; a pass can last minutes (read-backs sleep),
@@ -518,6 +562,120 @@ def _run_league(run: RunState, config: LeagueConfig) -> None:
         summary = f"{len(q_lines)} QUESTIONABLE starter{s_}, week {nfl_week}"
     if summary is not None:
         run.notify(config, summary, lines + q_lines, bucket)
+
+
+def _lock_disputed(
+    roster: list[RosterEntry],
+    kickoffs: dict[int, int | None],
+    starting: dict[int, int],
+    now_ms: int,
+) -> bool:
+    """Is an Out, IR, Doubtful or suspended starter's game over by the schedule while ESPN says
+    he is not locked? (A kickoff within two minutes is not a dispute: ESPN has not locked yet.)"""
+    for e in roster:
+        kickoff = kickoffs.get(e.pro_team_id)
+        if (
+            e.injury_status in UNSTARTABLE_STATUSES
+            and e.slot in starting
+            and not e.locked
+            and kickoff is not None
+            and kickoff <= now_ms
+        ):
+            return True
+    return False
+
+
+def _reread_schedule(run: RunState, config: LeagueConfig) -> ProSchedule | None:
+    """The pro schedule read again, past the cache, at most once per season and pass.
+
+    A good read replaces the cache file and ``run.schedules`` (so the leagues after this one use
+    it). Any failure, a 401 included, says nothing, leaves the cache file as it was and keeps the
+    old schedule: the answer to a failed re-read is the answer the cache already gave.
+    """
+    season = config.season
+    if season in run.rereads:
+        return None
+    run.rereads.add(season)
+    path = run.options.state_dir / f"schedule-{season}.json"
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        fresh = run.adapter(config).get_pro_schedule(config)
+        tmp.write_text(json.dumps(_schedule_to_json(fresh, run.now_ms)), encoding="utf-8")
+        tmp.replace(path)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        return None
+    run.schedules[season] = fresh
+    return fresh
+
+
+def _tier_notice(run: RunState, config: LeagueConfig, week: int, tier: str, bucket: str) -> None:
+    """The lineup stays read-only for a matchup tier the code does not know (or a matchup with
+    none); said once per league and week, the tier first so a new one is a new notice."""
+    run.notify(
+        config,
+        f"lineup read-only: unknown matchup tier {tier!r}, week {week}",
+        [
+            "No lineup move is made this week; a starter who is Out stays in.",
+            "Check the matchup in the ESPN app.",
+        ],
+        bucket,
+    )
+
+
+def _odd_notice(
+    run: RunState,
+    config: LeagueConfig,
+    week: int,
+    roster: list[RosterEntry],
+    result: LineupResult,
+    bucket: str,
+) -> None:
+    """One notice of its own for what the solver could not settle, never mixed into the moves,
+    STOP or QUESTIONABLE notices: an injury status it does not know, an unstartable starter
+    ESPN has not locked who stays in, and a player whose game this week has no time yet.
+
+    Each line is said once (marked in ``Notified.questionable`` under an ``odd:`` key). The first
+    line of the notice names the first new player and what is wrong with him, plus ``(+N more)``
+    and the week: Haven's relay drops a second open notice with the same first line.
+    """
+    by_id = {e.player_id: e for e in roster}
+    found: list[tuple[str, str, str]] = []  # (key, what is wrong, line)
+    for pid, (name, status) in zip(result.unknown_status_ids, result.unknown_statuses, strict=True):
+        found.append((
+            f"odd:status:{pid}:{status}",
+            f"{name} unknown status {status!r}",
+            f"{name}: injury status {status!r} is not one I know; he is started as healthy",
+        ))
+    for pid, text in zip(result.stuck_ids, result.stuck, strict=True):
+        entry = by_id[pid]
+        if entry.locked:
+            continue  # ESPN has locked him: he has played or is playing
+        slot = slot_name(result.targets.get(pid, entry.slot))
+        found.append((
+            f"odd:stuck:{pid}:{text}",
+            f"{text}, left in {slot}",
+            f"{text}: still in {slot}; no move was made for him and ESPN has not locked him",
+        ))
+    for pid in result.unknown_kickoff_ids:
+        entry = by_id[pid]
+        found.append((
+            f"odd:kickoff:{pid}",
+            f"{entry.name} game time unknown",
+            f"{entry.name} ({slot_name(entry.slot)}): his team's game this week has no time yet;"
+            " he is left where he is",
+        ))
+    fresh = [
+        (key, what, line)
+        for key, what, line in found
+        if f"{config.key}|w{week}|{key}" not in run.notified.questionable
+    ]
+    if not fresh:
+        return
+    run.notified.questionable.update(f"{config.key}|w{week}|{key}" for key, _, _ in fresh)
+    run.notified.save()
+    more = f" (+{len(fresh) - 1} more)" if len(fresh) > 1 else ""
+    run.notify(config, f"{fresh[0][1]}{more}, week {week}", [line for _, _, line in fresh], bucket)
 
 
 def _question_lines(

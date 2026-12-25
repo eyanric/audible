@@ -71,12 +71,14 @@ def drop_candidates(
     result: LineupResult,
     kickoffs: Mapping[int, int | None],
     excluded: frozenset[int] = frozenset(),
+    unknown_kickoffs: frozenset[int] = frozenset(),
 ) -> dict[int, RosterEntry]:
     """Per ``defaultPositionId``, the one player Eric could drop: the lowest-projected of the
-    players that pass every rule of step 1. Ties break on the lower player id."""
+    players that pass every rule of step 1. Ties break on the lower player id. A player on a
+    pro team in *unknown_kickoffs* (a game with no time yet) is not droppable."""
     best: dict[int, RosterEntry] = {}
     for e in roster:
-        if e.player_id in excluded:
+        if e.player_id in excluded or e.pro_team_id in unknown_kickoffs:
             continue
         if _is_starter_slot(e.slot) or _is_starter_slot(result.targets.get(e.player_id, e.slot)):
             continue
@@ -99,11 +101,15 @@ def add_candidates(
     kickoffs: Mapping[int, int | None],
     now_ms: int,
     excluded: frozenset[int] = frozenset(),
+    unknown_kickoffs: frozenset[int] = frozenset(),
 ) -> list[FreeAgent]:
-    """Unrostered players the lineup guard would start, whose game has not started."""
+    """Unrostered players the lineup guard would start, whose game has not started. A player on
+    a pro team in *unknown_kickoffs* (a game with no time yet) is not an add."""
     out: list[FreeAgent] = []
     for fa in free_agents:
         if fa.player_id in excluded or fa.status not in (STATUS_WAIVERS, STATUS_FREE_AGENT):
+            continue
+        if fa.pro_team_id in unknown_kickoffs:
             continue
         kickoff = kickoffs.get(fa.pro_team_id)
         if guard_label(fa.injury_status, fa.projection, kickoff) is not None:

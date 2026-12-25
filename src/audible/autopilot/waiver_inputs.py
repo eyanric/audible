@@ -240,6 +240,9 @@ class ChainInputs:
     built_ms: int
     # ids already used by claims filed this week (build_chain's own ``excluded``)
     excluded: frozenset[int] = field(default_factory=frozenset[int])
+    # pro teams whose game this week has no time yet (build_chain's own): the dropdown re-pick and
+    # the filing rebuild must leave them out as the first card did
+    unknown_kickoffs: frozenset[int] = field(default_factory=frozenset[int])
 
     def build(self, drop_id: int | None = None, *, depth_rule: bool = True) -> ChainPlan:
         """The chain for this league, optionally with Eric's dropdown pick as the drop.
@@ -256,6 +259,7 @@ class ChainInputs:
             drop_id=drop_id,
             excluded=self.excluded,
             depth_rule=depth_rule,
+            unknown_kickoffs=self.unknown_kickoffs,
         )
 
 
@@ -299,6 +303,7 @@ def _candidates(
     now_ms: int,
     weeks: Sequence[int],
     excluded: frozenset[int],
+    unknown_kickoffs: frozenset[int],
 ) -> list[FreeAgent]:
     """The WAIVERS adds the chain could still use, best raw score first.
 
@@ -308,12 +313,12 @@ def _candidates(
     """
     this_week = weeks[0]
     lowest: dict[int, int] = {}
-    for e in droppable_players(roster, result, kickoffs, excluded):
+    for e in droppable_players(roster, result, kickoffs, excluded, unknown_kickoffs):
         value = drop_score(_roster_projections(e, this_week), weeks)
         if value is not None and (e.position_id not in lowest or value < lowest[e.position_id]):
             lowest[e.position_id] = value
     out: list[tuple[int, FreeAgent]] = []
-    for fa in add_candidates(free_agents, kickoffs, now_ms, excluded):
+    for fa in add_candidates(free_agents, kickoffs, now_ms, excluded, unknown_kickoffs):
         if fa.status != STATUS_WAIVERS or fa.position_id not in lowest:
             continue
         base = score(_add_projections(fa, this_week), weeks)
@@ -353,6 +358,7 @@ def gather(
     depth: DepthLoad,
     history: ProjectionHistory,
     excluded: frozenset[int] = frozenset(),
+    unknown_kickoffs: frozenset[int] = frozenset(),
 ) -> ChainInputs:
     """Read everything one league pass needs and bundle it.
 
@@ -360,11 +366,14 @@ def gather(
     per player id; *depth* is ``season -> (depth rows, id rows)``. A failure of either never
     escapes: the factor is 1.0 and the reason says why. *history* is read first and then
     written (this pass's readings, then a prune); saving it is the caller's job.
+    *unknown_kickoffs* are the pro teams whose game this week has no time yet.
     """
     if not weeks or weeks[0] != week:
         raise ValueError("weeks must start with this week")
     roster = tuple(adapter.get_roster(config, team_id, week, weeks))
-    result = solve_lineup(roster, league_week.starting_slot_counts, week, now_ms, kickoffs)
+    result = solve_lineup(
+        roster, league_week.starting_slot_counts, week, now_ms, kickoffs, unknown_kickoffs
+    )
     pool = adapter.get_free_agents(config, week, weeks)
     rosters = adapter.get_all_rosters(config, week)
     raw_pool = adapter.get_player_pool(config)
@@ -387,7 +396,9 @@ def gather(
         now_ms=now_ms,
     )
 
-    candidates = _candidates(pool.agents, roster, result, kickoffs, now_ms, weeks, excluded)
+    candidates = _candidates(
+        pool.agents, roster, result, kickoffs, now_ms, weeks, excluded, unknown_kickoffs
+    )
 
     # depth chart: one load; a failure is "no depth data" for every add, with the cause
     depth_rows: Sequence[DepthRow] = ()
@@ -421,6 +432,8 @@ def gather(
 
     def read_news(player_id: int) -> None:
         nonlocal budget
+        if player_id < 0:
+            return  # a team defense (negative id) has no player news; no request, no budget
         if player_id in news_by_player or player_id in news_failed or budget <= 0:
             return
         budget -= 1
@@ -525,4 +538,5 @@ def gather(
         role_reasons=reasons,
         built_ms=now_ms,
         excluded=excluded,
+        unknown_kickoffs=unknown_kickoffs,
     )
