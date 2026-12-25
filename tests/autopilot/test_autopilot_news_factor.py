@@ -190,6 +190,115 @@ def test_role_factor_first_qualifying_teammate_wins() -> None:
     assert got.factor == 1.15
 
 
+# --- the time of the teammate's status: Audible's own history first, the news item second ----
+
+H = 3_600_000
+D = 24 * H
+MON = 1_798_000_000_000  # an arbitrary Monday, epoch ms
+
+
+def _mate_hist(
+    add: tuple[tuple[int, int | None], ...] = (),
+    star: tuple[tuple[int, str | None], ...] = (),
+    second: tuple[tuple[int, str | None], ...] = (),
+) -> ProjectionHistory:
+    """(read_ms, hundredths) readings of the add and (read_ms, status) readings of teammates."""
+    h = ProjectionHistory()
+    for t, hundredths in add:
+        h.record(L, ADD, Reading(t, WEEK, hundredths, "ACTIVE"))
+    for t, status in star:
+        h.record(L, STAR, Reading(t, WEEK, None, status))
+    for t, status in second:
+        h.record(L, SECOND, Reading(t, WEEK, None, status))
+    return h
+
+
+def test_follow_up_item_does_not_date_a_status_espn_already_priced_in() -> None:
+    # Out Monday; ESPN raised the add 6.00 -> 10.00 on Tuesday (Audible read it); a follow-up
+    # item about the teammate on Wednesday. The history dates the status: Tuesday's read.
+    h = _mate_hist(
+        add=((MON - H, 600), (MON + D, 1000), (MON + 2 * D - H, 1000)),
+        star=((MON - H, "ACTIVE"), (MON + D, "OUT"), (MON + 2 * D - H, "OUT")),
+    )
+    wed = MON + 2 * D
+    for news in (wed, MON, None):
+        got = _call({STAR: _star(news=news)}, h, hundredths=1000)
+        assert (got.factor, got.reason) == (1.0, "projection moved since the news"), news
+        assert got.evidence_ms == MON + D
+
+
+def test_old_item_does_not_hide_a_status_that_arrived_after_a_read() -> None:
+    # the newest item is ten days old; Audible saw him go OUT on Tuesday and the add has not moved
+    h = _mate_hist(
+        add=((MON - H, 1000), (MON + D + H, 1000)),
+        star=((MON - H, "ACTIVE"), (MON + D, "OUT")),
+    )
+    for news in (MON - 10 * D, None):
+        got = _call({STAR: _star(news=news)}, h, hundredths=1000)
+        assert (got.factor, got.evidence_ms) == (ROLE_FACTOR, MON + D), news
+
+
+def test_teammate_out_since_before_the_first_read_is_dated_by_the_item_unless_a_follow_up() -> None:
+    # every reading of him is OUT: the history cannot date it
+    h = _mate_hist(add=((MON - D, 1000),), star=((MON, "OUT"), (MON + D, "OUT")))
+    # no item: no time for the news (as before)
+    got = _call({STAR: _star(news=None)}, h, hundredths=1000)
+    assert (got.factor, got.reason) == (1.0, "no time for the news")
+    # an item newer than our first OUT reading is a follow-up: it dates nothing
+    got = _call({STAR: _star(news=MON + 2 * D)}, h, hundredths=1000)
+    assert (got.factor, got.reason) == (1.0, "no time for the news")
+    # an item from before any reading of him dates it, as today
+    h2 = _mate_hist(add=((MON - 2 * D, 1000),), star=((MON, "OUT"), (MON + D, "OUT")))
+    got = _call({STAR: _star(news=MON - D)}, h2, hundredths=1000)
+    assert (got.factor, got.evidence_ms) == (ROLE_FACTOR, MON - D)
+
+
+def test_teammate_questionable_in_the_last_read_and_out_now_is_dated_by_a_fresh_item() -> None:
+    h = _mate_hist(add=((MON - D, 1000),), star=((MON - D, "ACTIVE"), (MON, "QUESTIONABLE")))
+    got = _call({STAR: _star(news=MON + H)}, h, hundredths=1000)
+    assert (got.factor, got.evidence_ms) == (ROLE_FACTOR, MON + H)
+    # no history of him at all: the same
+    got = _call({STAR: _star(news=MON + H)}, _mate_hist(add=((MON - D, 1000),)), hundredths=1000)
+    assert (got.factor, got.evidence_ms) == (ROLE_FACTOR, MON + H)
+
+
+def test_out_to_injury_reserve_is_one_status_dated_at_the_first_out_read() -> None:
+    # OUT on Monday's read; ESPN raised the add on Tuesday; INJURY_RESERVE on Wednesday's read.
+    # The status did not arrive on Wednesday: it arrived Monday, before the rise.
+    h = _mate_hist(
+        add=((MON - H, 600), (MON + D, 1000), (MON + 2 * D, 1000)),
+        star=((MON - H, "ACTIVE"), (MON, "OUT"), (MON + D, "OUT"), (MON + 2 * D, "INJURY_RESERVE")),
+    )
+    for news in (None, MON + 2 * D):
+        got = _call({STAR: _star("INJURY_RESERVE", news)}, h, hundredths=1000)
+        assert (got.factor, got.reason) == (1.0, "projection moved since the news"), news
+        assert got.evidence_ms == MON
+    # SUSPENSION in the run counts the same
+    h.record(L, STAR, Reading(MON + 3 * D, WEEK, None, "SUSPENSION"))
+    assert _call({STAR: _star("SUSPENSION", None)}, h, hundredths=1000).evidence_ms == MON
+
+
+def test_two_teammates_out_each_is_dated_on_its_own() -> None:
+    # STAR's status is old news ESPN priced in (with a follow-up item); SECOND went out after
+    # the add's last read and the add has not moved: SECOND wins, once
+    h = _mate_hist(
+        add=((MON - H, 600), (MON + D, 1000), (MON + 3 * D - H, 1000)),
+        star=((MON - H, "ACTIVE"), (MON + D, "OUT"), (MON + 3 * D - H, "OUT")),
+        second=((MON + D, "ACTIVE"), (MON + 3 * D - H, "ACTIVE")),
+    )
+    mates = {
+        STAR: _star(news=MON + 3 * D),
+        SECOND: Teammate(SECOND, "Second Back", "OUT", MON + 3 * D - 1),
+    }
+    got = _call(mates, h, hundredths=1000)
+    assert (got.factor, got.teammate_id, got.evidence_ms) == (ROLE_FACTOR, SECOND, MON + 3 * D - 1)
+    # both failing: the first one's failure is reported
+    h.record(L, SECOND, Reading(MON + 3 * D, WEEK, None, "OUT"))
+    h.record(L, ADD, Reading(MON + 3 * D, WEEK, 1200, "ACTIVE"))
+    got = _call(mates, h, hundredths=1200)
+    assert (got.factor, got.teammate_id) == (1.0, STAR)
+
+
 # --- logged signals -----------------------------------------------------------------------
 
 

@@ -501,9 +501,45 @@ def test_gather_factor_uses_history_before_recording() -> None:
     assert history.latest(LEAGUE, ADD) == Reading(NOW, WEEK, 1100, None)
     star = history.latest(LEAGUE, STAR)
     assert star is not None and star.status == "OUT" and star.hundredths == 1700
-    # the next pass finds that reading, which now IS before the (later) news time
+    # the next pass finds that reading of the star, OUT and from before the (later) item: the
+    # item is a follow-up about a status Audible's history cannot date, so it dates nothing
+    # (it used to count as the time of the news and give the factor)
     again, _, _ = gather(news=News({STAR: Headline("out", NOW + 2000)}), history=history)
-    assert ADD in again.factors
+    assert ADD not in again.factors
+    assert again.role_reasons[ADD] == "no time for the news"
+
+
+def _star_history(add: list[tuple[int, int]], star: list[tuple[int, str]]) -> ProjectionHistory:
+    history = ProjectionHistory()
+    for t, hundredths in add:
+        history.record(LEAGUE, ADD, Reading(t, WEEK, hundredths, None))
+    for t, status in star:
+        history.record(LEAGUE, STAR, Reading(t, WEEK, 1700, status))
+    return history
+
+
+def test_gather_dates_the_star_by_the_history_not_by_a_follow_up_item() -> None:
+    # The star went OUT two days ago; ESPN raised the add to 11.00 (today's projection) at the
+    # same read. A follow-up item about the star an hour ago must not make that look unpriced.
+    primed = _star_history(
+        add=[(NOW - 3 * DAY, 900), (NOW - 2 * DAY, 1100)],
+        star=[(NOW - 3 * DAY, "ACTIVE"), (NOW - 2 * DAY, "OUT")],
+    )
+    follow_up = News({STAR: Headline("Star Rusher will miss Week 17", NOW - 3_600_000)})
+    inputs, _, _ = gather(news=follow_up, history=primed)
+    assert ADD not in inputs.factors
+    assert inputs.role_reasons[ADD] == "projection moved since the news"
+
+    # The add has not moved since before he went out, and the only item is ten days old: the
+    # history dates the status, so the factor is given.
+    unmoved = _star_history(
+        add=[(NOW - 3 * DAY, 1100), (NOW - 2 * DAY + 3_600_000, 1100)],
+        star=[(NOW - 3 * DAY, "ACTIVE"), (NOW - 2 * DAY, "OUT")],
+    )
+    old_item = News({STAR: Headline("Star Rusher hurt", NOW - 10 * DAY)})
+    inputs, _, _ = gather(news=old_item, history=unmoved)
+    assert inputs.factors[ADD] == Factor(ROLE_FACTOR, inputs.role_reasons[ADD])
+    assert "Star Rusher OUT" in inputs.role_reasons[ADD]
 
 
 def test_gather_records_every_counted_week_and_prunes() -> None:

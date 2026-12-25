@@ -129,6 +129,51 @@ def depth_ahead(
     return tuple(sorted(ahead, key=lambda i: (ahead[i], i)))
 
 
+def _out_since(history: ProjectionHistory, league: str, player_id: int) -> int | None:
+    """When Audible's own reads first saw the player out, only when it can tell: his latest
+    reading is an out status and an earlier reading is not. OUT, INJURY_RESERVE and SUSPENSION
+    are one status here (a move from OUT to INJURY_RESERVE is no new status), so the time is the
+    first reading of the unbroken run of them. Only ``ProjectionHistory``'s public reads are
+    used: each step goes back to the newest reading strictly before the one in hand."""
+    first = history.latest(league, player_id)
+    if first is None or first.status not in OUT_STATUSES:
+        return None
+    while True:
+        earlier = history.last_before(league, player_id, first.read_ms)
+        if earlier is None:
+            return None  # all out: says nothing about when he went out
+        if earlier.status not in OUT_STATUSES:
+            return first.read_ms
+        first = earlier
+
+
+def _out_read_before(
+    history: ProjectionHistory, league: str, player_id: int, t_ms: int
+) -> bool:
+    """Whether Audible already read him in any out status strictly before ``t_ms``."""
+    reading = history.last_before(league, player_id, t_ms)
+    while reading is not None:
+        if reading.status in OUT_STATUSES:
+            return True
+        reading = history.last_before(league, player_id, reading.read_ms)
+    return False
+
+
+def _status_time(
+    history: ProjectionHistory, league: str, mate: Teammate
+) -> int | None:
+    """The time his out status arrived: Audible's own history when it can date it, else his
+    newest news item, unless the history already shows him out from before that item (then it
+    is a follow-up about a status it does not date)."""
+    since = _out_since(history, league, mate.espn_id)
+    if since is not None:
+        return since
+    item = mate.news_published_ms
+    if item is None or _out_read_before(history, league, mate.espn_id, item):
+        return None
+    return item
+
+
 def role_factor(
     *,
     league: str,
@@ -146,8 +191,11 @@ def role_factor(
     teammate in ``ahead`` (in that order, the first that qualifies wins) all of these must hold:
 
     1. his ``injury_status`` is in ``OUT_STATUSES`` (QUESTIONABLE and DOUBTFUL do not count);
-    2. the news has a time: ``news_published_ms``, else when ``history`` shows his status
-       arrived after a different one (``status_since``);
+    2. his status has a time: Audible's own history dates it when its latest reading of him is
+       an out status and an earlier reading is not (OUT, INJURY_RESERVE and SUSPENSION are one
+       status here; the time is the first reading of the unbroken out run). Otherwise the newest
+       news item dates it (``news_published_ms``), unless ``history`` already holds a reading of
+       any out status from before that item: the item is then a follow-up and dates nothing;
     3. Audible stored a reading of the add FOR THE SAME WEEK strictly before that time (the
        newest such); job 4 must therefore store readings for the week it scores;
     4. that reading's hundredths equal ``add_hundredths`` now: ESPN has not moved it.
@@ -171,9 +219,7 @@ def role_factor(
         mate = teammates.get(teammate_id)
         if mate is None or mate.injury_status not in OUT_STATUSES:
             continue
-        evidence = mate.news_published_ms
-        if evidence is None:
-            evidence = history.status_since(league, teammate_id)
+        evidence = _status_time(history, league, mate)
         if evidence is None:
             failure = "no time for the news"
         else:
