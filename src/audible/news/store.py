@@ -29,6 +29,8 @@ ENV_NEWS_DIR = "AUDIBLE_NEWS_DIR"
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_NEWS_DIR = _REPO_ROOT / "data" / "news"
 DB_NAME = "news.sqlite3"
+# How far ahead of the fetch an item's own time may be before it is not believed.
+MAX_FUTURE_S = 3600.0
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
@@ -124,6 +126,12 @@ class NewsStore:
         with self._conn() as conn:
             for row in rows:
                 total += 1
+                published = row.get("published_at")
+                if isinstance(published, (int, float)) and published > now + MAX_FUTURE_S:
+                    # A feed cannot publish in the future: its clock or its date is wrong.
+                    # Stored as the fetch time, or the item would sort above every real one
+                    # and show a negative age for good.
+                    published = now
                 cur = conn.execute(
                     """INSERT OR IGNORE INTO items
                        (guid, feed_id, title, body, link, published_at, fetched_at,
@@ -131,7 +139,7 @@ class NewsStore:
                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (
                         row["guid"], row["feed_id"], row["title"], row.get("body", ""),
-                        row.get("link", ""), row.get("published_at"), now,
+                        row.get("link", ""), published, now,
                         row.get("player_id"), row.get("match_confidence"),
                         row.get("event_type"), row.get("severity"),
                         row.get("raw", ""),
