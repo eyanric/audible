@@ -168,3 +168,44 @@ def test_league_b_structure_is_the_one_the_baselines_were_derived_from(
     assert "SUPER_FLEX" not in espn_config.starting_slots
     assert "IDP_FLEX" not in espn_config.starting_slots
     assert espn_config.positions == frozenset({"QB", "RB", "WR", "TE", "K", "DEF"})
+
+
+# --- scoring_by_position keys must be the league's own positions (board-numbers review F2) ---
+#
+# A misspelt key (`Rb`) used to load fine and never match a player, so every running back was
+# silently scored on the base table instead of the override the file meant.
+
+
+def _with_overrides(overrides: dict[str, dict[str, float]]) -> dict[str, object]:
+    return {
+        "key": "typo", "name": "typo", "platform": "espn", "league_id": "1",
+        "season": 2026, "num_teams": 8,
+        "starting_slots": ["QB", "RB", "FLEX"],
+        "slot_eligibility": {"QB": ["QB"], "RB": ["RB"], "FLEX": ["RB", "WR", "TE"]},
+        "scoring": {"rec": 0.5}, "scoring_by_position": overrides,
+    }
+
+
+def test_a_misspelt_scoring_override_position_is_refused_by_name() -> None:
+    with pytest.raises(ValidationError) as err:
+        LeagueConfig.model_validate(_with_overrides({"Rb": {"rec": 0.0}}))
+    message = str(err.value)
+    assert "'Rb'" in message
+    assert "QB, RB, TE, WR" in message  # the positions it may be, sorted
+
+
+def test_an_override_for_a_position_the_league_does_not_have_is_refused() -> None:
+    """`K` is a real position, but this league has no K slot: the override could never apply."""
+    with pytest.raises(ValidationError, match="'K'"):
+        LeagueConfig.model_validate(_with_overrides({"K": {"fgm_40_49": 4.0}}))
+
+
+def test_overrides_on_the_leagues_own_positions_still_load() -> None:
+    config = LeagueConfig.model_validate(_with_overrides({"RB": {"rec": 0.0}, "WR": {"rec": 0.5}}))
+    assert config.scoring_for("RB")["rec"] == 0.0
+    assert config.scoring_for("TE")["rec"] == 0.5
+
+
+def test_every_league_file_keeps_its_overrides_on_its_own_positions() -> None:
+    for key, league in load_all_leagues().items():
+        assert set(league.scoring_by_position) <= league.positions, key

@@ -1,0 +1,13 @@
+espn_danger_zone|qa-board-espn_davis_drive 3302 {'DEF': 10, 'K': 10, 'QB': 10, 'RB': 45, 'TE': 22, 'WR': 63}
+espn_danger_zone|qa-board-espn_green_hope 3304 {'DEF': 10, 'K': 10, 'QB': 10, 'RB': 54, 'TE': 22, 'WR': 54}
+espn_danger_zone|qa-board-sleeper_boyfun 3270 {'DEF': 0, 'K': 10, 'QB': 10, 'RB': 50, 'TE': 21, 'WR': 59}
+espn_davis_drive|qa-board-espn_davis_drive 3302 {'DEF': 8, 'K': 8, 'QB': 8, 'RB': 35, 'TE': 17, 'WR': 52}
+espn_davis_drive|qa-board-espn_green_hope 3304 {'DEF': 8, 'K': 8, 'QB': 8, 'RB': 50, 'TE': 17, 'WR': 37}
+espn_davis_drive|qa-board-sleeper_boyfun 3270 {'DEF': 0, 'K': 8, 'QB': 8, 'RB': 41, 'TE': 18, 'WR': 45}
+espn_green_hope|qa-board-espn_davis_drive 3302 {'DEF': 8, 'K': 8, 'QB': 8, 'RB': 35, 'TE': 17, 'WR': 52}
+espn_green_hope|qa-board-espn_green_hope 3304 {'DEF': 8, 'K': 8, 'QB': 8, 'RB': 50, 'TE': 17, 'WR': 37}
+espn_green_hope|qa-board-sleeper_boyfun 3270 {'DEF': 0, 'K': 8, 'QB': 8, 'RB': 41, 'TE': 18, 'WR': 45}
+sleeper_boyfun|qa-board-espn_davis_drive 3302 {'DB': 0, 'DEF': 10, 'DL': 0, 'K': 10, 'LB': 0, 'QB': 20, 'RB': 24, 'TE': 10, 'WR': 36}
+sleeper_boyfun|qa-board-espn_green_hope 3304 {'DB': 0, 'DEF': 10, 'DL': 0, 'K': 10, 'LB': 0, 'QB': 20, 'RB': 30, 'TE': 10, 'WR': 30}
+sleeper_boyfun|qa-board-sleeper_boyfun 7626 {'DB': 0, 'DEF': 0, 'DL': 0, 'K': 10, 'LB': 10, 'QB': 20, 'RB': 27, 'TE': 10, 'WR': 33}
+full record (rostered, baselines, every VORP; 12 league x board pairs) md5 before = after = 2d153c13fd06486dfb6081630c08bdf3; regenerate with record.py
