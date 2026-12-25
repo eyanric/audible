@@ -31,6 +31,7 @@ from ..adapters.espn import BENCH_LINEUP_SLOT, IR_LINEUP_SLOT, RosterEntry
 
 # Audible's own choice, not a measured edge: a projection-only change smaller than this is
 # noise from ESPN's rounding, and a write is never free (visible pattern on Eric's account).
+# A change that starts one more healthy player (an empty slot filled) is not projection-only.
 MIN_GAIN = 0.5
 
 # ESPN locks a player at his own kickoff; stay clear of it so a write cannot land mid-lock.
@@ -299,14 +300,25 @@ def solve_lineup(
     ]
     guarded = tuple(f"{by_id[i].name} {label[i]}" for i in guard_ids)
 
+    # An empty starting slot the optimum fills with a healthy player starts one more startable
+    # player; that is not noise from rounding, so the minimum gain does not drop it (unless it
+    # also lowers the projected total). It benches nobody, so it is no guard change either.
+    startable_now = sum(
+        1 for e in movable if e.slot in starting and label[e.player_id] is None
+    )
+    fills_slot = not guard_ids and startable > startable_now and gain_h >= 0
+    small = gain_h < round(MIN_GAIN * 100)
+
     def reason(e: RosterEntry) -> str:
         if not guard_ids:
+            if fills_slot and small:
+                return "fills an empty slot"
             return f"projection: +{gain_h / 100:.1f} pts"
         if e.player_id in guard_ids:
             return f"guard: {e.name} {label[e.player_id]}"
         return "guard: " + ", ".join(guarded)
 
-    dropped = bool(raw_moves) and not guard_ids and gain_h < round(MIN_GAIN * 100)
+    dropped = bool(raw_moves) and not guard_ids and small and not fills_slot
     final = {e.player_id: e.slot for e in roster} if dropped else optimum
     moves: tuple[LineupMove, ...] = (
         ()

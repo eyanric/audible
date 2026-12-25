@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import random
+from datetime import timedelta
 from fractions import Fraction
 
 from autopilot_fakes import (
     ELIGIBLE,
     KICKOFF_MS,
+    NOW,
     NOW_MS,
     SLOTS,
     WEEK,
     base_roster,
     kickoffs_for,
+    make_league,
     minutes,
     player,
     replace,
@@ -141,6 +144,75 @@ def test_empty_slot_is_filled_even_by_an_unstartable_player() -> None:
     assert result.objective[:2] == (9, 8)  # nine slots filled, eight by startable players
     # ... but putting an Out kicker in gains nothing, so no write is made for it
     assert result.moves == () and result.dropped
+
+
+def _hole_roster(te_hole: bool) -> list[RosterEntry]:
+    """An OUT WR starts; the only healthy bench player who can start projects 0.3.
+
+    With ``te_hole`` the TE slot is empty and TE One sits in FLEX (the optimum fills the hole,
+    leaving the OUT starter where he is); the control keeps TE One in TE and a healthy RB in
+    FLEX, so the optimum benches the OUT starter for the 0.3 WR."""
+    roster = [
+        player(101, "QB", 0, proj=20), player(201, "RB", 2, proj=14),
+        player(202, "RB", 2, proj=12),
+        player(301, "WR", 4, status="OUT", proj=15, name="Out Wr"),
+        player(302, "WR", 4, proj=11), player(401, "TE", 23 if te_hole else 6, proj=9),
+        player(501, "DST", 16, status=None, proj=7), player(601, "K", 17, proj=8),
+        player(304, "WR", 20, proj=0.3, name="Deep Wr"),
+        player(204, "RB", 20, status="OUT", proj=5),
+    ]
+    if not te_hole:
+        roster.append(player(203, "RB", 23, proj=9))
+    return roster
+
+
+def test_control_without_empty_slot_benches_the_out_starter() -> None:
+    result = solve(_hole_roster(te_hole=False))
+    assert result.has_guard and not result.dropped
+    assert moved(result) == {301: (4, 20), 304: (20, 4)}
+    assert {m.reason for m in result.moves} == {"guard: Out Wr OUT"}
+
+
+def test_small_change_that_fills_an_empty_slot_with_a_healthy_player_is_made() -> None:
+    # The TE slot is empty: the optimum moves TE One FLEX -> TE and the 0.3 WR bench -> FLEX
+    # (eight healthy starters against seven). That is not a projection-only change under
+    # MIN_GAIN, though its gain (0.3) is under it.
+    roster = _hole_roster(te_hole=True)
+    result = solve(roster)
+    assert result.gain == 0.3 < MIN_GAIN
+    assert result.objective[:2] == (9, 8)
+    assert not result.dropped
+    assert moved(result) == {401: (23, 6), 304: (20, 23)}
+    assert result.targets == result.optimum
+    # it benches nobody, so it is no guard move: it waits for the time window like a
+    # projection change, and says an empty slot is filled instead of a projection gain
+    assert not result.has_guard and result.guarded == ()
+    assert [m.reason for m in result.moves] == ["fills an empty slot"] * 2
+    # the OUT starter is still in WR: the notice for him stays
+    assert result.stuck == ("Out Wr OUT",)
+
+
+def test_an_empty_slot_filled_by_an_unstartable_player_is_still_dropped() -> None:
+    # more filled slots but no more healthy starters: nothing to write for
+    roster = [e for e in base_roster() if e.player_id != 601]
+    roster += [player(602, "K", 20, status="OUT", proj=8.0)]
+    result = solve(roster)
+    assert result.dropped and result.moves == ()
+
+
+def test_small_projection_gain_is_still_dropped_when_no_slot_is_filled() -> None:
+    roster = replace(replace(base_roster(), 202, proj=9.0), 203, proj=9.3)
+    result = solve(roster)
+    assert result.gain == 0.3 and result.dropped and result.moves == ()
+
+
+def test_bigger_change_that_fills_an_empty_slot_keeps_its_projection_reason() -> None:
+    # the new reason is only for what the minimum gain used to drop
+    roster = _hole_roster(te_hole=True)
+    roster = replace(roster, 304, proj=2.0)
+    result = solve(roster)
+    assert not result.dropped and not result.has_guard
+    assert {m.reason for m in result.moves} == {"projection: +2.0 pts"}
 
 
 def test_ties_keep_current_lineup() -> None:
@@ -315,3 +387,20 @@ def test_solver_matches_brute_force() -> None:
             assert count <= SLOTS[slot], f"case {case}: slot {slot} over capacity"
         moved_total += sum(1 for e in roster if result.optimum[e.player_id] != e.slot)
     assert moved_total > 100  # the cases are not all trivially "no change"
+
+
+def test_fill_an_empty_slot_waits_for_the_window_and_then_goes(make_net, run) -> None:  # type: ignore[no-untyped-def]
+    # the review's run: TE slot empty (TE One in FLEX), WR One OUT, a 0.3 WR the only healthy bench
+    league = make_league()
+    league.edit(301, status="OUT").edit(401, slot=23).edit(303, slot=20, proj=0.3)
+    for pid in (203, 204, 304, 402):
+        league.edit(pid, status="OUT")
+    net = make_net(league)
+    net.all_kickoffs(minutes(150))  # 2.5 hours away: outside the 90-minute window
+    assert run(net, "espn_davis_drive", apply=True) == 0
+    assert net.posts == []
+    # eighty minutes before the kickoff the same change goes, as a projection change does
+    assert run(net, "espn_davis_drive", apply=True, now=NOW + timedelta(minutes=70)) == 0
+    assert len(net.posts) == 1
+    assert league.slots()[401] == 6 and league.slots()[303] == 23
+    assert any("fills an empty slot" in text for text in net.relay)
