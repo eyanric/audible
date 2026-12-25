@@ -488,7 +488,7 @@ def test_the_centre_column_does_not_move_until_1_2_s_after_the_last_click(ui: Ui
     assert ui.ids("grab") == grab_before and ui.ids("best") == best_before
     for scope in ("grab", "best"):
         row = ui.row(ids[0], scope)
-        assert row["done"] and row["text"] == "TAKEN", (scope, row)
+        assert row["done"] and row["text"] == "TAKEN" and not row["pending"], (scope, row)
     ui.run(FREEZE_MS - 100)
     assert ui.ids("grab") == grab_before and ui.ids("best") == best_before
     ui.run(100)

@@ -1,0 +1,46 @@
+## undone: F1 freeze (centre column always redrawn)
+FAILED tests/test_ui_pointer.py::test_a_double_click_on_one_spot_records_one_player[0]
+FAILED tests/test_ui_pointer.py::test_a_double_click_on_one_spot_records_one_player[150]
+FAILED tests/test_ui_pointer.py::test_a_double_click_on_the_row_marks_once_and_stands_still
+FAILED tests/test_ui_pointer.py::test_two_rows_clicked_in_turn_record_those_two[0]
+FAILED tests/test_ui_pointer.py::test_two_rows_clicked_in_turn_record_those_two[30]
+FAILED tests/test_ui_pointer.py::test_two_rows_clicked_in_turn_record_those_two[150]
+FAILED tests/test_ui_pointer.py::test_two_rows_clicked_with_the_answers_out_record_those_two
+FAILED tests/test_ui_pointer.py::test_three_rows_700_ms_apart_record_those_three
+FAILED tests/test_ui_pointer.py::test_the_centre_column_does_not_move_until_1_2_s_after_the_last_click
+FAILED tests/test_ui_pointer.py::test_a_marked_row_is_dead_to_clicks_and_keys_in_both_lists
+FAILED tests/test_ui_pointer.py::test_enter_on_a_held_row_ends_the_freeze_and_marks_nobody
+FAILED tests/test_ui_pointer.py::test_a_key_that_acts_on_the_lists_ends_the_freeze_then_marks_the_highlight
+FAILED tests/test_ui_pointer.py::test_typing_ends_the_freeze_first[answered]
+FAILED tests/test_ui_pointer.py::test_a_sort_or_a_filter_ends_the_freeze_first[sort]
+FAILED tests/test_ui_pointer.py::test_a_sort_or_a_filter_ends_the_freeze_first[filter]
+FAILED tests/test_ui_pointer.py::test_a_sort_or_a_filter_ends_the_freeze_first[digit]
+FAILED tests/test_ui_pointer.py::test_an_arrow_key_ends_the_freeze_and_moves_one_row_in_the_redrawn_list
+FAILED tests/test_ui_pointer.py::test_a_failed_mark_makes_its_row_live_again_at_once
+FAILED tests/test_ui_pointer.py::test_a_given_up_mark_makes_its_row_live_again_and_ends_the_freeze
+FAILED tests/test_ui_pointer.py::test_a_state_without_a_usable_board_ends_the_freeze_at_once
+FAILED tests/test_ui_pointer.py::test_undo_inside_the_freeze_ends_it_and_the_player_comes_back_live
+FAILED tests/test_ui_pointer.py::test_on_the_pinned_board_two_rows_clicked_record_those_two[4]
+FAILED tests/test_ui_pointer.py::test_on_the_pinned_board_two_rows_clicked_record_those_two[26]
+FAILED tests/test_ui_pointer.py::test_on_the_pinned_board_two_rows_clicked_record_those_two[56]
+24 failed, 2 passed, 12 deselected in 47.30s
+
+## undone: F1 header (.t-mid min-height back to 66px)
+FAILED tests/test_ui_pointer.py::test_the_header_does_not_move_when_the_clock_goes_from_a_word_to_a_number
+1 failed, 37 deselected in 3.25s
+
+## undone: F2 Enter on a Grab now highlight (grab branch of enterTarget removed)
+FAILED tests/test_ui_pointer.py::test_enter_marks_the_grab_row_the_arrow_moved_the_highlight_to
+FAILED tests/test_ui_pointer.py::test_enter_marks_the_grab_row_that_was_clicked
+2 failed, 36 deselected in 3.65s
+
+## undone: F2 repaint takes the match away (query branch of resolveSelection removed)
+FAILED tests/test_ui_pointer.py::test_a_repaint_that_takes_the_highlighted_match_moves_it_to_the_first_match
+FAILED tests/test_ui_pointer.py::test_a_repaint_never_puts_the_highlight_into_grab_now_under_a_query
+2 failed, 36 deselected in 3.62s
+
+## undone: F3 index refresh (selIdx no longer refreshed for a kept row)
+FAILED tests/test_ui_pointer.py::test_one_arrow_press_moves_one_row_after_picks_above
+FAILED tests/test_ui_pointer.py::test_one_arrow_press_moves_one_row_after_a_sort
+FAILED tests/test_ui_pointer.py::test_one_arrow_press_moves_one_row_after_a_filter
+3 failed, 35 deselected in 4.02s

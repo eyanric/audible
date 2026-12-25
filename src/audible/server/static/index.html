@@ -1417,6 +1417,10 @@ function flashMark(rec, mine) {
   b.dataset.flash = "1";
   b.dataset.flashId = String(rec.id);
   setText(b, mine ? "DRAFTED" : "TAKEN");
+  // The answer is in: the row leaves the under-way look. A held row is not re-labelled again
+  // before the redraw, so without this it kept the dashed SENDING style under the done words.
+  b.classList.remove("is-pending");
+  setAttr(b, "aria-busy", null);
   b.classList.add("is-done");
   b.classList.toggle("is-draft", mine);
   setTimeout(function () {
