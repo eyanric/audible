@@ -25,6 +25,7 @@ cases start a second cockpit over scripts/fixtures/qa-board-espn_davis_drive.jso
 
 from __future__ import annotations
 
+import contextlib
 import json
 import subprocess
 import sys
@@ -32,22 +33,22 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
-from pathlib import Path
 
 import pytest
 from playwright.sync_api import Page
 
 from test_ui_desktop import (  # noqa: F401
+    BOOT,
     DESKTOP,
     REPO,
     SRC,
     Cockpit,
-    _boot,
     _free_port,
     browser,
 )
 
 T0 = 1_800_000_000  # page time, seconds; it never moves unless a test moves it
+PAUSE_AFTER_S = 600  # the clock is paused this long after the install time (see Ui.__init__)
 FREEZE_MS = 1200  # the page's own number: 1.2 s after the last click in the lists
 DEADLINE_S = 20.0  # real-time bound on waiting for an answer: a bound, never a pause
 
@@ -67,6 +68,21 @@ LOG_JS = """
   };
 })();
 """
+
+# A cockpit with no poll thread reports its feed as stale after ~20 s and failing after ~40 s of
+# REAL time, and the page then shows the alert strip: a layout change that depends only on how
+# long the machine took to get here. The page's clock stands still in these tests, so the server
+# is kept fresh too (the desktop suite's BOOT, with this one thread added before it serves).
+KEEP_FRESH = """
+import threading
+def _keep_fresh():
+    while True:
+        svc.health.last_success = time.time()
+        time.sleep(0.5)
+threading.Thread(target=_keep_fresh, daemon=True).start()
+uvicorn.run("""
+
+BOOT_SYNTH = BOOT.replace("uvicorn.run(", KEEP_FRESH, 1)
 
 BOOT_PINNED = """
 import sys, time
@@ -106,18 +122,17 @@ svc.session.picks = [
     for n in range({picks})
     for n in [n + 1]
 ]
-uvicorn.run(create_app(svc, warm=False), host="127.0.0.1", port={port}, log_level="warning")
+""" + KEEP_FRESH + """create_app(svc, warm=False), host="127.0.0.1", port={port},
+            log_level="warning")
 """
 
 
 # ---------------------------------------------------------------------------------------
 # servers
 # ---------------------------------------------------------------------------------------
-def _start_pinned(tmp: Path, picks: int) -> Iterator[Cockpit]:
+def _start(script_for_port: Callable[[int], str]) -> Iterator[Cockpit]:
     port = _free_port()
-    script = BOOT_PINNED.format(
-        src=SRC, scripts=REPO / "scripts", state=tmp, picks=picks, port=port
-    )
+    script = script_for_port(port)
     proc = subprocess.Popen(
         [sys.executable, "-c", script], cwd=REPO,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -127,14 +142,14 @@ def _start_pinned(tmp: Path, picks: int) -> Iterator[Cockpit]:
     while True:
         if proc.poll() is not None:
             out = proc.stdout.read().decode(errors="replace") if proc.stdout else ""
-            raise RuntimeError(f"pinned cockpit died on boot:\n{out}")
+            raise RuntimeError(f"cockpit died on boot:\n{out}")
         try:
             with urllib.request.urlopen(url + "/healthz", timeout=1):
                 break
         except (urllib.error.URLError, OSError, TimeoutError):
             if time.monotonic() > deadline:
                 proc.terminate()
-                raise RuntimeError("pinned cockpit did not come up") from None
+                raise RuntimeError("cockpit did not come up") from None
             time.sleep(0.1)
     try:
         yield Cockpit(url, proc)
@@ -149,14 +164,17 @@ def _start_pinned(tmp: Path, picks: int) -> Iterator[Cockpit]:
 @pytest.fixture(scope="module")
 def synth(tmp_path_factory) -> Iterator[Cockpit]:
     """The synthetic 200-player board of test_ui_desktop.py, no picks made."""
-    yield from _boot(tmp_path_factory.mktemp("ptr-synth"), 0)
+    tmp = tmp_path_factory.mktemp("ptr-synth")
+    yield from _start(lambda port: BOOT_SYNTH.format(
+        src=SRC, state=tmp, picks=0, port=port, status="drafting", index=""))
 
 
 @pytest.fixture(scope="module", params=[4, 26, 56])
 def pinned(request, tmp_path_factory) -> Iterator[tuple[Cockpit, int]]:
     """The pinned League B board, seat 8, with the first N players of the board picked."""
-    yield from ((cp, request.param) for cp in _start_pinned(
-        tmp_path_factory.mktemp(f"ptr-pinned-{request.param}"), request.param))
+    tmp = tmp_path_factory.mktemp(f"ptr-pinned-{request.param}")
+    yield from ((cp, request.param) for cp in _start(lambda port: BOOT_PINNED.format(
+        src=SRC, scripts=REPO / "scripts", state=tmp, picks=request.param, port=port)))
 
 
 def _post(cp: Cockpit, path: str, pid: str) -> dict:
@@ -188,15 +206,18 @@ def best_ids(cp: Cockpit) -> list[str]:
 class Ui:
     """One page whose time stands still. Everything a test holds is let go in close()."""
 
-    def __init__(self, browser, cp: Cockpit) -> None:
+    def __init__(self, browser, cp: Cockpit) -> None:  # noqa: F811
         self.cp = cp
         self.ctx = browser.new_context(viewport=DESKTOP, has_touch=False)
         self.page: Page = self.ctx.new_page()
         self.held: list = []
         self.page.add_init_script(LOG_JS)
         # install AND pause before the page's own script runs, or its timers run on by themselves
+        # Paused a little AFTER the install time: real time passes between the two calls, and on
+        # a busy machine "pause at T0" is already in the past ("Cannot fast-forward to the past").
+        # Nothing is due yet -- the page has not loaded -- so the jump fires no timer.
         self.page.clock.install(time=T0)
-        self.page.clock.pause_at(T0)
+        self.page.clock.pause_at(T0 + PAUSE_AFTER_S)
 
     def open(self) -> Ui:
         self.page.goto(self.cp.url, wait_until="domcontentloaded")
@@ -242,10 +263,8 @@ class Ui:
     def release(self) -> None:
         held, self.held = self.held, []
         for route in held:
-            try:
+            with contextlib.suppress(Exception):  # the page may already be gone
                 route.continue_()
-            except Exception:  # the page may already be gone
-                pass
 
     # -- looking ---------------------------------------------------------------------
     def posts(self) -> list[list[str]]:
@@ -285,7 +304,8 @@ class Ui:
         return self.page.evaluate(
             """() => { const tr = document.querySelector('tr.prow.sel');
                        return tr ? {id: tr.dataset.id, scope: tr.parentElement.id,
-                                    name: tr.querySelector('.pname').textContent.trim()} : null; }""")
+                                    name: tr.querySelector('.pname').textContent.trim()}
+                                 : null; }""")
 
     def undo_label(self) -> str:
         return self.page.evaluate("() => document.getElementById('undoBtn').textContent.trim()")
@@ -307,7 +327,7 @@ class Ui:
     def click(self, at: tuple[float, float]) -> None:
         self.page.mouse.click(*at)
 
-    def second_click_of_a_double(self, at: tuple[float, float]) -> None:
+    def second_click_of_a_double(self) -> None:
         """Press and release with click_count=2 at the same place: two plain mouse.click calls
         send no `dblclick` event."""
         self.page.mouse.down(click_count=2)
@@ -335,6 +355,14 @@ def server_taken(cp: Cockpit, among: list[str]) -> list[str]:
     return [p for p in among if p not in left]
 
 
+def _type_query(ui: Ui, q: str) -> None:
+    """Click into the search box (a pointer press, no mark) and type, as a person does after
+    working the lists with the mouse."""
+    ui.page.locator("#q").click()
+    ui.page.keyboard.type(q)
+    ui.wait_js("q => document.getElementById('q').value === q", q)
+
+
 # =======================================================================================
 # F1. A MARK MADE WITH THE POINTER FREEZES THE CENTRE COLUMN
 # =======================================================================================
@@ -342,10 +370,10 @@ def server_taken(cp: Cockpit, among: list[str]) -> list[str]:
 def test_a_double_click_on_one_spot_records_one_player(ui: Ui, synth: Cockpit, gap: int) -> None:
     ids, names = ui.ids(), ui.names()
     before = ui.places()
-    at = ui.click_then_answered(ids[0], names[0])  # the answer is applied before the second click
+    ui.click_then_answered(ids[0], names[0])  # the answer is applied before the second click
     ui.run(gap)
     assert ui.places() == before, "a row moved before the second click"
-    ui.second_click_of_a_double(at)
+    ui.second_click_of_a_double()
     assert ui.marked_ids() == [ids[0]], f"the double click marked {ui.marked_ids()}"
     ui.run(FREEZE_MS)
     assert ui.marked_ids() == [ids[0]]
@@ -354,7 +382,7 @@ def test_a_double_click_on_one_spot_records_one_player(ui: Ui, synth: Cockpit, g
     assert ui.names()[0] == names[1], "after the freeze the next player takes the place"
 
 
-def test_a_double_click_on_the_row_itself_marks_once_and_stands_still(ui: Ui, synth: Cockpit) -> None:
+def test_a_double_click_on_the_row_marks_once_and_stands_still(ui: Ui, synth: Cockpit) -> None:
     ids, names = ui.ids(), ui.names()
     before = ui.places()
     x, y = ui.spot(ids[0], part=".pname")
@@ -367,7 +395,7 @@ def test_a_double_click_on_the_row_itself_marks_once_and_stands_still(ui: Ui, sy
     assert server_taken(synth, ids[:4]) == [ids[0]]
 
 
-def test_a_double_click_with_the_answer_still_out_records_one_player(ui: Ui, synth: Cockpit) -> None:
+def test_a_double_click_with_the_answer_out_records_one_player(ui: Ui, synth: Cockpit) -> None:
     ids, names = ui.ids(), ui.names()
     ui.hold_marks()
     at = ui.spot(ids[0])
@@ -376,7 +404,7 @@ def test_a_double_click_with_the_answer_still_out_records_one_player(ui: Ui, syn
     row = ui.row(ids[0])
     assert row["pending"] and row["text"] == "SENDING…"
     ui.run(150)
-    ui.second_click_of_a_double(at)
+    ui.second_click_of_a_double()
     assert ui.marked_ids() == [ids[0]]
     ui.release()
     ui.wait_note(f"Marked taken: {names[0]}")
@@ -386,7 +414,7 @@ def test_a_double_click_with_the_answer_still_out_records_one_player(ui: Ui, syn
 
 
 @pytest.mark.parametrize("gap", [0, 30, 150])
-def test_two_rows_clicked_one_after_the_other_record_those_two(ui: Ui, synth: Cockpit, gap: int) -> None:
+def test_two_rows_clicked_in_turn_record_those_two(ui: Ui, synth: Cockpit, gap: int) -> None:
     ids, names = ui.ids(), ui.names()
     aim = [ui.spot(ids[0]), ui.spot(ids[1])]  # both read before the first click
     before = ui.places()
@@ -403,7 +431,7 @@ def test_two_rows_clicked_one_after_the_other_record_those_two(ui: Ui, synth: Co
     assert ui.names()[0] == names[2]
 
 
-def test_two_rows_clicked_with_the_answers_still_out_record_those_two(ui: Ui, synth: Cockpit) -> None:
+def test_two_rows_clicked_with_the_answers_out_record_those_two(ui: Ui, synth: Cockpit) -> None:
     ids, names = ui.ids(), ui.names()
     ui.hold_marks()
     aim = [ui.spot(ids[0]), ui.spot(ids[1])]
@@ -487,7 +515,7 @@ def test_enter_on_a_held_row_ends_the_freeze_and_marks_nobody(ui: Ui) -> None:
     assert ids[2] not in ui.ids("best")
 
 
-def test_a_key_that_acts_on_the_lists_ends_the_freeze_then_marks_the_highlighted_row(ui: Ui) -> None:
+def test_a_key_that_acts_on_the_lists_ends_the_freeze_then_marks_the_highlight(ui: Ui) -> None:
     ids, names = ui.ids(), ui.names()
     ui.page.keyboard.press("Escape")
     ui.click_then_answered(ids[0], names[0])
@@ -590,7 +618,7 @@ def test_a_given_up_mark_makes_its_row_live_again_and_ends_the_freeze(ui: Ui) ->
     ui.wait_js("() => /no answer in 8 s/.test(document.getElementById('actionNote').textContent)")
     row = ui.row(ids[1])
     assert row["present"] and row["text"] == "TAKEN" and not row["pending"] and not row["done"], row
-    assert ids[0] not in ui.ids("best"), "the freeze did not end when the last open mark was given up"
+    assert ids[0] not in ui.ids("best"), "the freeze did not end when the last mark was given up"
 
 
 def test_a_state_without_a_usable_board_ends_the_freeze_at_once(ui: Ui) -> None:
@@ -612,7 +640,9 @@ def test_a_state_without_a_usable_board_ends_the_freeze_at_once(ui: Ui) -> None:
     assert ids[0] not in ui.ids("best"), "the redraw after the freeze still shows the marked row"
 
 
-def test_undo_inside_the_freeze_ends_it_and_brings_the_player_back_live(ui: Ui, synth: Cockpit) -> None:
+def test_undo_inside_the_freeze_ends_it_and_the_player_comes_back_live(
+    ui: Ui, synth: Cockpit
+) -> None:
     ids, names = ui.ids(), ui.names()
     ui.click_then_answered(ids[0], names[0])
     assert ui.row(ids[0])["done"], "precondition: the marked row stands in the done style"
@@ -672,16 +702,8 @@ def test_on_the_pinned_board_two_rows_clicked_record_those_two(browser, pinned) 
 # =======================================================================================
 # F2. ENTER MARKS THE HIGHLIGHTED ROW, GRAB NOW INCLUDED
 # =======================================================================================
-def _type_query(ui: Ui, q: str) -> None:
-    """Click into the search box (a pointer press, no mark) and type, as a person does after
-    working the lists with the mouse."""
-    ui.page.locator("#q").click()
-    ui.page.keyboard.type(q)
-    ui.wait_js("q => document.getElementById('q').value === q", q)
-
-
-def test_enter_marks_the_row_the_arrow_moved_the_highlight_to_in_grab_now(ui: Ui, synth: Cockpit) -> None:
-    ids, names = ui.ids(), ui.names()
+def test_enter_marks_the_grab_row_the_arrow_moved_the_highlight_to(ui: Ui, synth: Cockpit) -> None:
+    ids = ui.ids()
     _type_query(ui, "Player 00")
     assert ui.selected()["id"] == ids[0] and ui.selected()["scope"] == "bestBody"
     ui.page.keyboard.press("ArrowUp")  # into Grab now: its last row
@@ -713,7 +735,7 @@ def test_enter_still_marks_the_first_match_when_the_highlight_is_on_it(ui: Ui) -
     assert ui.marked_ids() == ["p010"]
 
 
-def test_a_query_with_no_match_marks_nobody_and_shows_no_hint_even_with_the_highlight_in_grab_now(ui: Ui) -> None:
+def test_a_query_with_no_match_marks_nobody_and_hints_nothing_from_grab_now(ui: Ui) -> None:
     ids = ui.ids()
     ui.click(ui.spot(ids[1], "grab", ".pname"))
     assert ui.selected()["scope"] == "grabBody"
@@ -733,7 +755,9 @@ def test_an_empty_query_marks_nobody(ui: Ui) -> None:
     assert ui.marked_ids() == []
 
 
-def test_when_a_repaint_takes_the_highlighted_match_away_the_highlight_goes_to_the_first_match(ui: Ui, synth: Cockpit) -> None:
+def test_a_repaint_that_takes_the_highlighted_match_moves_it_to_the_first_match(
+    ui: Ui, synth: Cockpit
+) -> None:
     ids = ui.ids()
     _type_query(ui, "Player 00")
     ui.page.keyboard.press("ArrowDown")
@@ -746,8 +770,9 @@ def test_when_a_repaint_takes_the_highlighted_match_away_the_highlight_goes_to_t
     assert sel["scope"] == "bestBody" and sel["id"] == ids[0], sel
 
 
-def test_a_repaint_never_puts_the_highlight_into_grab_now_while_a_query_is_typed(ui: Ui, synth: Cockpit) -> None:
-    ids = ui.ids()
+def test_a_repaint_never_puts_the_highlight_into_grab_now_under_a_query(
+    ui: Ui, synth: Cockpit
+) -> None:
     _type_query(ui, "Player 00")
     ui.page.keyboard.press("ArrowUp")
     sel = ui.selected()
@@ -775,7 +800,7 @@ def _one_row_below(ui: Ui) -> None:
     assert after["id"] == below, f"one press moved from {before['name']} to {after['name']}"
 
 
-def test_one_arrow_press_moves_one_row_after_picks_above_the_highlight(ui: Ui, synth: Cockpit) -> None:
+def test_one_arrow_press_moves_one_row_after_picks_above(ui: Ui, synth: Cockpit) -> None:
     ids = ui.ids()
     ui.page.keyboard.press("Escape")
     for _ in range(12):
