@@ -1,0 +1,19 @@
+................                                                         [100%]
+=========================== short test summary info ============================
+PASSED tests/test_ui_words.py::test_a_mark_of_a_player_the_feed_already_had_says_so_and_plants_no_undo
+PASSED tests/test_ui_words.py::test_a_mark_after_the_draft_filled_up_says_the_draft_is_full
+PASSED tests/test_ui_words.py::test_an_undo_of_a_pick_the_feed_took_over_says_he_was_picked_in_the_room
+PASSED tests/test_ui_words.py::test_an_undo_already_done_elsewhere_says_he_is_already_back_and_offers_the_servers
+PASSED tests/test_ui_words.py::test_a_real_mark_and_a_real_undo_are_worded_as_before
+PASSED tests/test_ui_words.py::test_an_answer_without_action_is_treated_as_before
+PASSED tests/test_ui_words.py::test_a_feed_that_has_not_succeeded_since_the_restart_is_not_called_updated
+PASSED tests/test_ui_words.py::test_with_no_picks_the_starting_chip_does_not_claim_picks_from_disk
+PASSED tests/test_ui_words.py::test_after_the_first_success_the_chip_is_as_before
+PASSED tests/test_ui_words.py::test_a_first_poll_that_fails_is_as_before
+PASSED tests/test_ui_words.py::test_a_commissioner_pause_shows_the_silence_as_plain_text_not_the_alarm
+PASSED tests/test_ui_words.py::test_a_silent_feed_in_a_running_draft_is_still_the_alarm
+PASSED tests/test_ui_words.py::test_with_no_usable_board_the_header_and_the_columns_say_so[failed-board failed]
+PASSED tests/test_ui_words.py::test_with_no_usable_board_the_header_and_the_columns_say_so[building-board not ready|building]
+PASSED tests/test_ui_words.py::test_a_draft_that_really_has_no_picks_still_reads_no_picks_yet
+PASSED tests/test_ui_words.py::test_the_calms_are_back_when_the_board_is_back
+16 passed in 37.73s
