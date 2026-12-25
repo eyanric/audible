@@ -535,6 +535,19 @@ def canon_position(raw: str | None) -> str:
     return _POSITION_CANON.get(up, up)
 
 
+class MissingPin(FileNotFoundError):
+    """A pinned input is in neither cache root.
+
+    A subclass so `sim/conftest.py` can tell "the git-ignored pinned data is not on this
+    machine" from every other `FileNotFoundError` (a typo'd path, a missing CSV outside
+    both caches), which must stay a failure. ``paths`` is the full path tried in each root.
+    """
+
+    def __init__(self, message: str, paths: Sequence[Path]) -> None:
+        super().__init__(message)
+        self.paths: tuple[Path, ...] = tuple(paths)
+
+
 def resolve_input(name: str) -> tuple[Path, str]:
     """Locate a pinned input, preferring sim's own root, and say which root it came from.
 
@@ -546,13 +559,16 @@ def resolve_input(name: str) -> tuple[Path, str]:
     one root while reporting another, so the root is returned and the report prints it on its
     first line.
     """
+    tried: list[Path] = []
     for root, label in ((SIM_CACHE, "sim"), (LIVE_CACHE, "live")):
         path = root / name
         if path.exists():
             return path, label
-    raise FileNotFoundError(
+        tried.append(path)
+    raise MissingPin(
         f"{name} is pinned in neither {SIM_CACHE} nor {LIVE_CACHE}. B1 does not substitute a "
-        f"nearby season or a different source for a missing input."
+        f"nearby season or a different source for a missing input.",
+        tried,
     )
 
 
@@ -2533,6 +2549,12 @@ def audible_cost_report(picks_sampled: int = 16) -> list[str]:
     from audible.draft.live import Pick, compute_view
 
     config = load_league(Path(__file__).resolve().parents[1] / "leagues" / "espn_green_hope.toml")
+    rounds = config.draft_rounds
+    if rounds is None:
+        raise ValueError(
+            f"{config.key} sets no draft_rounds, so compute_view has no draft length "
+            f"to time; the cost measurement needs one."
+        )
     t0 = time.perf_counter()
     ab = module.load_board("espn_green_hope", fixture)
     t_load = time.perf_counter() - t0
@@ -2551,7 +2573,7 @@ def audible_cost_report(picks_sampled: int = 16) -> list[str]:
     samples: list[float] = []
     for n in range(0, PICKS, step):
         t0 = time.perf_counter()
-        compute_view(ab, picks[:n], 6, config, config.draft_rounds)
+        compute_view(ab, picks[:n], 6, config, rounds)
         samples.append(time.perf_counter() - t0)
     per_pick = st.mean(samples)
 
@@ -2569,9 +2591,9 @@ def audible_cost_report(picks_sampled: int = 16) -> list[str]:
 
     # Reuse, demonstrated rather than asserted: run the SAME board object through two
     # unrelated draft states and check the second is what it would have been on its own.
-    a = compute_view(ab, picks[:40], 6, config, config.draft_rounds)
-    _ = compute_view(ab, picks[:100], 6, config, config.draft_rounds)
-    b = compute_view(ab, picks[:40], 6, config, config.draft_rounds)
+    a = compute_view(ab, picks[:40], 6, config, rounds)
+    _ = compute_view(ab, picks[:100], 6, config, rounds)
+    b = compute_view(ab, picks[:40], 6, config, rounds)
     same = [e.entry.player_id for e in a.ranked[:50]] == [e.entry.player_id for e in b.ranked[:50]]
     out.append(
         f"    board reusable across seeds:      "
