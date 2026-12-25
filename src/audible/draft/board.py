@@ -15,15 +15,17 @@ other -- which is the whole product.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ..config.schema import LeagueConfig
+from ..crosswalk import clean_id
 from ..models.player import PlayerProjection, RawPlayerLine
 from ..scoring.engine import score_stat_line
 from ..value import compute_vorp, scarcity_values
 from .opportunity import OpportunityXfp, carried_value, modeled_xfp, season_opportunity
-from .rookies import DraftCapital, load_draft_capital, normalize_name
+from .rookies import DraftCapital, NameKey, load_draft_capital, name_key
 from .signals import (
     TrajInfo,
     VacatedShares,
@@ -127,7 +129,8 @@ def _project_line(
     vacated: dict[str, VacatedShares],
     teams: dict[str, str],
     dc_by_gsis: dict[str, DraftCapital],
-    dc_by_name: dict[str, DraftCapital],
+    dc_by_name: dict[NameKey, DraftCapital],
+    rookie_names: Mapping[NameKey, int] | None = None,
 ) -> _Proj:
     primary = line.primary_position
     # Position-scoped: League B pays receptions to WR/TE but not RB, so the weights a player
@@ -151,10 +154,17 @@ def _project_line(
     # never a multiplier. (The earlier round-keyed floor was a worse version of the same
     # mistake -- it overwrote the projection outright, pinning a QB3 projected 12.6 pts to
     # 286.7 and flattening whole rookie classes into ties.)
+    #
+    # The pick is joined by gsis id. By name only when (name, position group) is unique on both
+    # sides -- once in the draft class (`load_draft_capital` leaves a repeated one out) and once
+    # among this board's rookies (`rookie_names`) -- else no flag: another man's pick on a
+    # rookie is worse than none.
     if line.years_exp == 0:
-        capital = (dc_by_gsis.get(gsis) if gsis else None) or dc_by_name.get(
-            normalize_name(line.name)
-        )
+        capital = dc_by_gsis.get(gsis) if gsis else None
+        if capital is None:
+            key = name_key(line.name, primary)
+            if key is not None and (rookie_names or {}).get(key) == 1:
+                capital = dc_by_name.get(key)
         branch = "idp" if primary in IDP else "offense" if primary in OFFENSE else "special"
         flags.append(f"rookie:{branch}")
         if capital is not None:
@@ -295,7 +305,7 @@ def build_board_from_lines(
     vacated: dict[str, VacatedShares] | None = None,
     teams: dict[str, str] | None = None,
     dc_by_gsis: dict[str, DraftCapital] | None = None,
-    dc_by_name: dict[str, DraftCapital] | None = None,
+    dc_by_name: dict[NameKey, DraftCapital] | None = None,
 ) -> DraftBoard:
     """Assemble a board from stat lines already in hand -- the whole pure half of the path.
 
@@ -308,13 +318,18 @@ def build_board_from_lines(
     opp, traj, vacated, teams = opp or {}, traj or {}, vacated or {}, teams or {}
     dc_by_gsis, dc_by_name = dc_by_gsis or {}, dc_by_name or {}
 
+    rookie_names = Counter(
+        key for line in lines
+        if line.years_exp == 0 and (key := name_key(line.name, line.primary_position))
+    )
     projections: list[PlayerProjection] = []
     meta: dict[str, _Proj] = {}
     for line in lines:
-        gsis = gsis_by_id.get(line.player_id)
+        gsis = clean_id(gsis_by_id.get(line.player_id))
         proj = _project_line(
             line, config, gsis=gsis, opp=opp, traj=traj, vacated=vacated,
             teams=teams, dc_by_gsis=dc_by_gsis, dc_by_name=dc_by_name,
+            rookie_names=rookie_names,
         )
         meta[line.player_id] = proj
         projections.append(
@@ -339,7 +354,9 @@ def build_board_from_lines(
     }
 
     adp_pairs = [(pid, a) for pid, p in meta.items() if (a := p.adp) is not None]
-    adp_pairs.sort(key=lambda pair: pair[1])
+    # Equal ADP is common (whole-number ADPs deep in the pool), so the tie is broken by player id
+    # like every other rank here: the feed's row order must not move a rank or `value`.
+    adp_pairs.sort(key=lambda pair: (pair[1], pair[0]))
     adp_rank = {pid: i + 1 for i, (pid, _) in enumerate(adp_pairs)}
 
     # The other two of the three displayed ranks. The opportunity view only exists for matched

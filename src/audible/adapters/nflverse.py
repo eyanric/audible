@@ -366,6 +366,12 @@ def route_participation_frame(season: int) -> Any:
     that play (``route``, non-empty only where one was run). So this counts the charted-route
     plays a player was on the field for, over his team's charted-route plays.
 
+    ONE ROW PER PLAYER. A player with plays for two teams (a trade) has one value for the
+    season: his charted-route plays over the charted-route plays of the teams he played for,
+    each summed -- (200 + 380) / (400 + 400), not either team's number alone. (Grouped by
+    team the frame had one row a team, and the reader kept whichever came last.) The team is
+    not in the output: for a traded player there is no one team.
+
     That is a proxy and the name says so: a tight end who stays in to block still counts.
     Validated against 2025 -- Jefferson 95.6%, Chase 91.5%, St. Brown 91.5% -- which is the
     right neighbourhood for published route participation, so the proxy tracks the real thing
@@ -384,6 +390,7 @@ def route_participation_frame(season: int) -> Any:
             routed.select(["possession_team", "offense_players"])
             .with_columns(pl.col("offense_players").str.split(";").alias("gsis_id"))
             .explode("gsis_id")
+            .with_columns(pl.col("gsis_id").str.strip_chars())
             .filter((pl.col("gsis_id").is_not_null()) & (pl.col("gsis_id") != ""))
             .group_by(["gsis_id", "possession_team"])
             .agg(pl.len().alias("route_plays"))
@@ -391,15 +398,20 @@ def route_participation_frame(season: int) -> Any:
         team_plays = routed.group_by("possession_team").agg(pl.len().alias("team_route_plays"))
         return (
             on_field.join(team_plays, on="possession_team")
+            .group_by("gsis_id")
+            .agg(pl.col("route_plays").sum(), pl.col("team_route_plays").sum())
             .with_columns(
                 (pl.col("route_plays") / pl.col("team_route_plays")).alias("route_participation")
             )
-            .select(["gsis_id", "possession_team", "route_plays", "team_route_plays",
-                     "route_participation"])
+            .select(["gsis_id", "route_plays", "team_route_plays", "route_participation"])
+            # a group_by has no order of its own; the cached file must not have one either
+            .sort("gsis_id")
         )
 
+    # A new name for the new shape: the file of the old shape (a row per player AND team,
+    # with `possession_team`) must not be read as this one.
     return _cached(
-        _key("route_participation", season),
+        _key("route_participation_by_player", season),
         build,
         source="nflverse/participation(derived)",
     )

@@ -561,8 +561,14 @@ class CockpitService:
 
             season = self.config.season
             # Usage is the year before's observed volume; the depth chart and the byes are
-            # the season's own.
-            self.usage = load_usage(season - 1, season, byes=bye_weeks(season))
+            # the season's own. `load_usage` names what it could not read; if it fails as a
+            # whole, that is named too ("usage"), because an exception here would land in
+            # `board_error`, which the page reads only when there is no board at all.
+            try:
+                self.usage = load_usage(season - 1, season, byes=bye_weeks(season))
+            except Exception:  # noqa: BLE001 -- display context must never cost the board
+                log.exception("usage context failed to load")
+                self.usage = UsageTable(missing_sources=("usage",))
             if self.usage.missing_sources:
                 log.warning("usage context degraded, missing: %s",
                             ", ".join(self.usage.missing_sources))

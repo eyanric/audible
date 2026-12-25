@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from ..crosswalk import clean_id
 from ..scoring.engine import score_stat_line
 from .coverage import CARRIED_KEYS, MODELED_COMPONENTS
 
@@ -31,6 +32,9 @@ def season_opportunity(seasons: list[int]) -> dict[str, OpportunityXfp]:
 
     df = opportunity_frame(seasons)
     comp_cols = [c for c in MODELED_COMPONENTS if c in df.columns]
+    # Keyed on the trimmed id, and BEFORE the sum: a row written " 00-0033873" and one written
+    # "00-0033873" are one player's two games, not two players.
+    df = df.with_columns(pl.col("player_id").cast(pl.String).str.strip_chars().alias("player_id"))
     agg = df.group_by("player_id").agg(
         *[pl.col(c).sum().alias(c) for c in comp_cols],
         pl.len().alias("games"),
@@ -38,11 +42,11 @@ def season_opportunity(seasons: list[int]) -> dict[str, OpportunityXfp]:
 
     out: dict[str, OpportunityXfp] = {}
     for row in agg.iter_rows(named=True):
-        gsis = row.get("player_id")
-        if not gsis:
+        gsis = clean_id(row.get("player_id"))
+        if gsis is None:
             continue
         components = {MODELED_COMPONENTS[c]: float(row[c] or 0.0) for c in comp_cols}
-        out[str(gsis)] = OpportunityXfp(str(gsis), int(row["games"]), components)
+        out[gsis] = OpportunityXfp(gsis, int(row["games"]), components)
     return out
 
 
