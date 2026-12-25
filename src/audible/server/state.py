@@ -435,19 +435,69 @@ def _espn_gaps(service: CockpitService) -> dict[str, int]:
 STALE_AFTER_DAYS = 7.0
 
 
-def _data_vintage() -> dict[str, Any]:
-    """How old the board's inputs are. Read from the cache manifest; never fetches."""
+# Sleeper files already reported as missing, so a poll every few seconds logs each once.
+_MISSING_LOGGED: set[str] = set()
+
+
+def _sleeper_input_ages(service: CockpitService) -> list[tuple[str, float]]:
+    """(plain-words name, age in seconds) of each Sleeper file this league's board is built from.
+
+    The player catalog and the season projections of `config.season` for each of the league's
+    positions -- the files `SleeperAdapter.raw_player_lines` reads. File ages only: no fetch
+    and no parse of the 15 MB catalog. A file that is not there is left out and logged once;
+    it is not 0 days old, it is not an input yet.
+    """
+    from ..adapters.cache import JsonCache
+    from ..adapters.sleeper import PLAYERS_CACHE_KEY, projection_key
+
+    config = service.config
+    # JsonCache() resolves the cache folder at call time, so it is the folder the adapters
+    # use even when a test moves DEFAULT_CACHE_DIR.
+    cache = JsonCache()
+    wanted = [(PLAYERS_CACHE_KEY, "Sleeper player list")] + [
+        (projection_key(config.season, pos), f"Sleeper {config.season} {pos} projections")
+        for pos in sorted(config.positions)
+    ]
+    found: list[tuple[str, float]] = []
+    for key, name in wanted:
+        try:
+            age = cache.age_s(key)
+        except OSError:  # gone between the exists() and the stat(): same as missing
+            age = None
+        if age is None:
+            if key not in _MISSING_LOGGED:
+                _MISSING_LOGGED.add(key)
+                log.warning("data age: %s (%s.json) is not in the cache; not counted", name, key)
+            continue
+        _MISSING_LOGGED.discard(key)  # it came back; say so again if it goes away again
+        found.append((name, age))
+    return found
+
+
+def _data_vintage(service: CockpitService) -> dict[str, Any]:
+    """How old the board's inputs are: the nflverse files AND this league's Sleeper files.
+
+    Read from file ages and the cache manifest; never fetches. `/healthz` is narrower on
+    purpose: it reports the nflverse manifest only.
+    """
     try:
-        from ..adapters.nflverse import cache_summary  # same source /healthz reports
+        from ..adapters.nflverse import cache_summary
 
         summary = cache_summary()
-        oldest = summary.get("oldest_age_s")
+        ages: list[tuple[str, float]] = []
+        nfl_oldest = summary.get("oldest_age_s")
+        if nfl_oldest is not None:
+            ages.append(("nflverse stats files", float(nfl_oldest)))
+        sleeper = _sleeper_input_ages(service)
+        ages.extend(sleeper)
+        oldest_name, oldest = max(ages, key=lambda a: a[1]) if ages else (None, None)
         days = round(oldest / 86400.0, 1) if oldest is not None else None
         return {
-            "sources": summary.get("keys") or 0,
-            "oldest_age_s": oldest,
+            "sources": (summary.get("keys") or 0) + len(sleeper),
+            "oldest_age_s": round(oldest, 1) if oldest is not None else None,
             "oldest_days": days,
             "stale": (days is not None and days > STALE_AFTER_DAYS),
+            "oldest_input": oldest_name,
         }
     except Exception as exc:  # noqa: BLE001 -- a readout must never take the board down
         log.warning("data vintage unavailable (%s)", exc)
@@ -568,10 +618,11 @@ def build_state(service: CockpitService) -> dict[str, Any]:
         # record? Recomputed from the same inputs `_renumber_manual` uses rather than read
         # off the ESPN clock, so it is true while mirroring by hand and under live sync.
         "next_mark": _next_mark(service),
-        # Part 3, additive and DISPLAY ONLY. `cache_summary` reads the manifest off disk --
-        # file metadata, no fetch. Nothing here may trigger a refetch: a surprise network
-        # call mid-draft is the exact failure this readout exists to warn about.
-        "data": _data_vintage(),
+        # Part 3, additive and DISPLAY ONLY. The nflverse manifest and the Sleeper cache files'
+        # ages are read off disk -- file metadata, no fetch, no parse. Nothing here may
+        # trigger a refetch: a surprise network call mid-draft is the exact failure this
+        # readout exists to warn about.
+        "data": _data_vintage(service),
         # Additive: the Undo control reads its enabled state from here, not from the
         # browser's own stack, so it survives a reload.
         "undo": _undo(service),
