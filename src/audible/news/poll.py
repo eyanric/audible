@@ -40,6 +40,19 @@ class PollResult:
     skipped: int
     matched: int
     error: str | None = None
+    # False when the outcome could not be written to the store either (a full disk): the
+    # store then knows nothing of this poll, and only the poller's memory has the error.
+    recorded: bool = True
+
+
+def _record(store: NewsStore, feed_id: str, **kw) -> bool:
+    """`store.record_poll`, but a store that cannot take it is a False, not an exception."""
+    try:
+        store.record_poll(feed_id, **kw)
+    except Exception as exc:  # noqa: BLE001 -- the store may be the thing that is broken
+        log.warning("feed %s: could not record the poll: %s", feed_id, exc)
+        return False
+    return True
 
 
 def poll_feed(
@@ -50,32 +63,43 @@ def poll_feed(
         items = adapter.fetch(feed)
     except Exception as exc:  # noqa: BLE001 -- a poll loop must survive any website
         log.warning("feed %s failed: %s", feed.id, exc)
-        store.record_poll(feed.id, ok=False, error=str(exc))
-        return PollResult(feed.id, 0, 0, 0, 0, error=str(exc))
+        error = str(exc)
+        return PollResult(feed.id, 0, 0, 0, 0, error=error,
+                          recorded=_record(store, feed.id, ok=False, error=error))
 
     rows: list[dict[str, object]] = []
     matched = 0
-    for item in items:
-        player_id = None
-        confidence = None
-        if index is not None:
-            m = index.match(item.title, item.body)
-            player_id, confidence = m.player_id, m.confidence
-            if player_id:
-                matched += 1
-        c = classify(item.title, item.body)
-        rows.append({
-            "guid": item.guid, "feed_id": item.feed_id, "title": item.title,
-            "body": item.body, "link": item.link, "published_at": item.published_at,
-            "player_id": player_id, "match_confidence": confidence,
-            "event_type": c.event_type, "severity": c.severity, "raw": item.raw,
-        })
-    inserted, skipped = store.upsert(rows)
+    try:
+        for item in items:
+            player_id = None
+            confidence = None
+            if index is not None:
+                m = index.match(item.title, item.body)
+                player_id, confidence = m.player_id, m.confidence
+                if player_id:
+                    matched += 1
+            c = classify(item.title, item.body)
+            rows.append({
+                "guid": item.guid, "feed_id": item.feed_id, "title": item.title,
+                "body": item.body, "link": item.link, "published_at": item.published_at,
+                "player_id": player_id, "match_confidence": confidence,
+                "event_type": c.event_type, "severity": c.severity, "raw": item.raw,
+            })
+        inserted, skipped = store.upsert(rows)
+    except Exception as exc:  # noqa: BLE001 -- one feed's store failure must not stop the rest
+        # The adapter already remembered this answer's ETag/Last-Modified, and the feed would
+        # now answer 304 to "have I seen this": the items would never come again.
+        adapter.forget_validators(feed.id)
+        error = f"store write failed: {type(exc).__name__}: {exc}"
+        log.warning("feed %s: %s", feed.id, error)
+        return PollResult(feed.id, len(items), 0, 0, matched, error=error,
+                          recorded=_record(store, feed.id, ok=False, error=error))
     # An empty fetch is ambiguous -- unchanged feed, or dead website. Ask the adapter which,
     # or /healthz reports a rolling last_success straight through an outage.
     failure = adapter.last_error(feed.id)
-    store.record_poll(feed.id, ok=failure is None, items=inserted, error=failure)
-    return PollResult(feed.id, len(items), inserted, skipped, matched, error=failure)
+    recorded = _record(store, feed.id, ok=failure is None, items=inserted, error=failure)
+    return PollResult(feed.id, len(items), inserted, skipped, matched, error=failure,
+                      recorded=recorded)
 
 
 def poll_once(
@@ -102,6 +126,9 @@ class NewsPoller:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._next: dict[str, float] = {}
+        # Errors the store could not take (a full disk). Kept here so `health()` still says
+        # why; cleared by the next poll of that feed that the store did record.
+        self._unrecorded: dict[str, tuple[float, str]] = {}
 
     def start(self) -> None:
         if not poll_enabled():
@@ -131,6 +158,10 @@ class NewsPoller:
                         continue
                     try:
                         result = poll_feed(feed, adapter, self._index, self._store)
+                        if result.recorded:
+                            self._unrecorded.pop(feed.id, None)
+                        elif result.error:
+                            self._unrecorded[feed.id] = (time.time(), result.error)
                         log.info("news %s: %d fetched, %d new, %d matched",
                                  feed.id, result.fetched, result.inserted, result.matched)
                     except Exception as exc:  # noqa: BLE001 -- never kill the thread
@@ -140,4 +171,18 @@ class NewsPoller:
                 self._stop.wait(30.0)
 
     def health(self) -> dict[str, object]:
-        return self._store.health()
+        """The store's block, with the errors the store could not take laid over it."""
+        try:
+            block = self._store.health()
+        except Exception as exc:  # noqa: BLE001 -- a broken store is itself the news here
+            block = {"error": f"store unreadable: {type(exc).__name__}: {exc}", "feeds": {}}
+        feeds = block.get("feeds")
+        if self._unrecorded and isinstance(feeds, dict):
+            for feed_id, (at, error) in dict(self._unrecorded).items():
+                known = feeds.get(feed_id)
+                entry: dict[str, object] = dict(known) if isinstance(known, dict) else {
+                    "last_success": None, "last_error": None, "items_seen": 0}
+                entry["last_error"] = error
+                entry["last_attempt"] = at
+                feeds[feed_id] = entry
+        return block

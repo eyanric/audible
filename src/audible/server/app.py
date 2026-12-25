@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -50,14 +51,34 @@ def _answer(service: CockpitService, kind: str, player_id: str | None, done: boo
     }
 
 
+# Why the last `_build_news_poller` call returned None while polling was asked for. A side
+# channel because that function's contract (a poller or None) is what the tests patch.
+_news_start_failure: str | None = None
+
+
+def _start_failure_reason(exc: Exception) -> str:
+    """What /healthz may say about a failed start: no path from this machine, no token.
+
+    An OSError's message carries the file name, so only its type and `strerror` are used.
+    Anything else keeps its message with absolute paths blanked and its length capped.
+    """
+    if isinstance(exc, OSError) and exc.strerror:
+        return f"{type(exc).__name__}: {exc.strerror}"
+    text = re.sub(r"(?<![\w.])(?:[A-Za-z]:)?[\\/][^\s'\"),;]+", "<path>", str(exc))
+    return f"{type(exc).__name__}: {text}"[:200]
+
+
 def _build_news_poller(service: CockpitService):
     """A NewsPoller, or None when polling is off or its inputs are missing.
 
     Every failure here returns None rather than raising: news arriving is a convenience,
-    and the cockpit must start on a draft night whether or not it does.
+    and the cockpit must start on a draft night whether or not it does. The reason is kept
+    in `_news_start_failure` so /healthz can say why polling is not running.
     """
+    global _news_start_failure
     from ..news.poll import NewsPoller, poll_enabled
 
+    _news_start_failure = None
     if not poll_enabled():
         return None
     try:
@@ -68,6 +89,7 @@ def _build_news_poller(service: CockpitService):
         return NewsPoller(index=load_index(roster))
     except Exception as exc:  # noqa: BLE001 -- never let news stop the cockpit from starting
         log.warning("news polling requested but could not start: %s", exc)
+        _news_start_failure = _start_failure_reason(exc)
         return None
 
 
@@ -76,7 +98,17 @@ def create_app(
 ) -> FastAPI:
     # News is a passenger, never a driver: it is started after the board is warm, it is off
     # unless AUDIBLE_NEWS_POLL=1, and nothing it does can fail a request or move a number.
+    global _news_start_failure
+    _news_start_failure = None
     poller = _build_news_poller(service)
+    news_off = {"enabled": False}
+    if poller is None:
+        from ..news.poll import poll_enabled
+
+        if poll_enabled():
+            # Asked for and not running: "disabled" would be a false report.
+            news_off = {"enabled": True, "started": False,
+                        "error": _news_start_failure or "polling did not start"}
 
     @asynccontextmanager
     async def cockpit_lifespan(app: FastAPI):
@@ -185,7 +217,7 @@ def create_app(
             except Exception as exc:  # noqa: BLE001 -- health must not fail on a side channel
                 body["news"] = {"error": str(exc)}
         else:
-            body["news"] = {"enabled": False}
+            body["news"] = news_off
         return JSONResponse(body, status_code=200 if not problems else 503)
 
     return app
