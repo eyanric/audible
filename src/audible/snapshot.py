@@ -5,6 +5,10 @@ parquet of the consensus projections/rankings so that a season from now there's 
 historical baseline for the honesty gate. Append-only: a past date's file is never
 overwritten (re-running today is idempotent unless ``force``).
 
+A source that could only be answered from a stored copy (the network failed) or came back
+empty is not archived for that date: a file of last year's rankings under this week's name is
+worse than no file, because nothing would ever say so. See :class:`SourceNotCaptured`.
+
 Run weekly on the homelab (cron):  ``audible snapshot``
 Requires the nflverse extra (parquet + FantasyPros rankings): ``uv sync --extra nflverse``.
 """
@@ -25,6 +29,13 @@ def today_utc() -> str:
     return datetime.now(UTC).date().isoformat()
 
 
+class SourceNotCaptured(Exception):  # noqa: N818 -- a verdict about the source, not a fault
+    """Raised by a source's ``rows()``: today's answer is not available, write no file.
+
+    The message is shown to the operator as the reason.
+    """
+
+
 @runtime_checkable
 class SnapshotSource(Protocol):
     name: str
@@ -39,6 +50,9 @@ class SnapshotResult:
     path: Path
     rows: int
     skipped: bool
+    # Why no file was written for this date (a stored copy or an empty answer). None = written
+    # or skipped.
+    refused: str | None = None
 
 
 def _write_parquet(rows: list[dict[str, Any]], path: Path) -> None:
@@ -60,7 +74,10 @@ def capture(
     path = out_dir / source.name / f"{stamp}.parquet"
     if path.exists() and not force:
         return SnapshotResult(source.name, path, 0, skipped=True)
-    rows = source.rows()
+    try:
+        rows = source.rows()
+    except SourceNotCaptured as exc:
+        return SnapshotResult(source.name, path, 0, skipped=False, refused=str(exc))
     for row in rows:
         row["captured_date"] = stamp
         row["source"] = source.name
@@ -89,13 +106,24 @@ class SleeperProjectionsSource:
         self._adapter = adapter
 
     def rows(self) -> list[dict[str, Any]]:
+        from .adapters import sleeper
         from .adapters.sleeper import SleeperAdapter
 
         adapter = self._adapter or SleeperAdapter()
         try:
             out: list[dict[str, Any]] = []
+            empty: list[str] = []
+            stored: list[str] = []
             for position in self.positions:
-                for r in adapter.get_projections(self.season, position):
+                key = sleeper.projection_key(self.season, position)
+                sleeper.forget_projection_origin(key)
+                answer = adapter.get_projections(self.season, position)
+                # Only a refresh asks the network; outside one, disk is the expected answer.
+                if sleeper.PROJECTIONS_REFRESH and sleeper.projection_origins().get(key) == "disk":
+                    stored.append(position)
+                if not answer:
+                    empty.append(position)
+                for r in answer:
                     stats = r.get("stats") or {}
                     out.append(
                         {
@@ -110,6 +138,16 @@ class SleeperProjectionsSource:
                             "stats_json": json.dumps(stats, sort_keys=True),
                         }
                     )
+            problems = []
+            if empty:
+                problems.append(f"empty answer for {', '.join(empty)}")
+            if stored:
+                problems.append(
+                    f"only a stored copy answered for {', '.join(stored)} "
+                    "(the fetch failed or came back empty)"
+                )
+            if problems:
+                raise SourceNotCaptured("; ".join(problems))
             return out
         finally:
             if self._adapter is None:
@@ -125,6 +163,15 @@ class FantasyProsRankingsSource:
         self.rank_type = rank_type
 
     def rows(self) -> list[dict[str, Any]]:
-        from .adapters.nflverse import load_rankings
+        from .adapters import nflverse
 
-        return load_rankings(self.rank_type)
+        key = nflverse.rankings_key(self.rank_type)
+        rows = nflverse.load_rankings(self.rank_type)
+        if not rows:
+            raise SourceNotCaptured("empty answer (0 rows)")
+        # Only a refresh asks the network; outside one, disk is the expected answer.
+        if nflverse.refresh_requested() and nflverse.origins().get(key) == "disk":
+            raise SourceNotCaptured(
+                "only a stored copy answered (the fetch failed or came back empty)"
+            )
+        return rows
