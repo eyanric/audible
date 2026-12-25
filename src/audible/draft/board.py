@@ -15,6 +15,7 @@ other -- which is the whole product.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ..config.schema import LeagueConfig
@@ -268,6 +269,22 @@ def build_board(
     )
 
 
+def market_value_rank(
+    adp_rank: Mapping[str, int], value_rank: Mapping[str, int]
+) -> dict[str, int]:
+    """Our value rank, dense over exactly the players the market prices.
+
+    `value` = ADP rank - this rank, but BOTH ranks must span the same population or the
+    difference measures universe size instead of market disagreement: ADP covers ~712 players
+    while the board carries ~7.6k, which alone drives a deep player to -7000. The backtest
+    calls this same function so it judges the number the board shows.
+    """
+    return {
+        pid: i + 1
+        for i, pid in enumerate(sorted(adp_rank, key=lambda pid: value_rank[pid]))
+    }
+
+
 def build_board_from_lines(
     config: LeagueConfig,
     lines: list[RawPlayerLine],
@@ -343,14 +360,9 @@ def build_board_from_lines(
     # scarcity/VONA for shallow/flat ones.
     value_rank = scarcity_rank if config.value_metric == "scarcity" else vorp_rank
 
-    # value = ADP rank - our value rank, but BOTH ranks must span the same population or the
-    # difference measures universe size instead of market disagreement: ADP covers ~712 players
-    # while the board carries ~7.6k, which alone drives a deep player to -7000. So re-rank our
-    # value densely across exactly the players the market prices.
-    market_value_rank = {
-        pid: i + 1
-        for i, pid in enumerate(sorted(adp_rank, key=lambda pid: value_rank[pid]))
-    }
+    # value = ADP rank - our value rank, over the players the market prices (see
+    # `market_value_rank`).
+    market_rank = market_value_rank(adp_rank, value_rank)
 
     entries: list[DraftEntry] = []
     for e in vorp_entries:
@@ -368,7 +380,7 @@ def build_board_from_lines(
                 deviation=abs(opp_rank[pid] - consensus_rank[pid]) > DEVIATION_BAND,
                 scarcity=scarcity[pid],
                 scarcity_rank=scarcity_rank[pid], adp=m.adp, adp_rank=ar,
-                value=(ar - market_value_rank[pid]) if ar is not None else None, flags=m.flags,
+                value=(ar - market_rank[pid]) if ar is not None else None, flags=m.flags,
             )
         )
     return DraftBoard(league_key=config.key, entries=entries)

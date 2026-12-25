@@ -57,7 +57,7 @@ def run_fold(
     market: int = 150,
 ) -> FoldResult:
     from ..adapters.sleeper import SleeperAdapter
-    from ..draft.board import build_board
+    from ..draft.board import build_board, market_value_rank
     from ..idp import IDP_POSITIONS, idp_projection, idp_season
 
     board = build_board(config, prior_season, cur_season)
@@ -67,14 +67,20 @@ def run_fold(
         idp_model = idp_projection(idp_season(adapter, prior_season, config), config)
     baseline = regressed_ppg_baseline(prior)
 
+    # Both value measures are the board's `value` computed over every priced player of the
+    # board -- the same function, before the filter to veterans -- so a league's own measure
+    # is exactly the number the board serves. Judged independently of the league's choice.
+    priced = {e.player_id: e.adp_rank for e in board.entries if e.adp_rank is not None}
+    sc_rank = market_value_rank(priced, {e.player_id: e.scarcity_rank for e in board.entries})
+    vorp_rank = market_value_rank(priced, {e.player_id: e.vorp_rank for e in board.entries})
+
     rows: list[dict[str, float | str | int | None]] = []
     for e in board.entries:
         ps, act, base = prior.get(e.player_id), cur.get(e.player_id), baseline.get(e.player_id)
         if ps is None or act is None or base is None or ps.games < MIN_PRIOR_GAMES:
             continue  # veterans only, with a real prior sample and a known outcome
-        # Compare both value metrics independently of the league's configured choice.
-        sc_value = (e.adp_rank - e.scarcity_rank) if e.adp_rank is not None else None
-        vorp_value = (e.adp_rank - e.vorp_rank) if e.adp_rank is not None else None
+        sc_value = (e.adp_rank - sc_rank[e.player_id]) if e.adp_rank is not None else None
+        vorp_value = (e.adp_rank - vorp_rank[e.player_id]) if e.adp_rank is not None else None
         rows.append({
             "pos": e.position, "baseline": base, "consensus": e.consensus,
             "actual": act.points, "pid": e.player_id, "adp_rank": e.adp_rank,

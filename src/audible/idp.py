@@ -20,8 +20,12 @@ from .scoring.engine import score_stat_line
 IDP_POSITIONS = ("DL", "LB", "DB")
 EXPECTED_GAMES = 17
 
-# Per-(position, scoring-key) year-over-year stickiness, from `audible idp-stickiness`
-# (2021-2025, 4 folds). High -> trust prior; low -> regress to the positional mean.
+# The seasons STICKINESS_WEIGHTS were measured on. A backtest fold whose later season is one
+# of these scores the model on a season that shaped its weights, so its figures are in-sample.
+STICKINESS_SEASONS = range(2021, 2026)
+
+# Per-(position, scoring-key) year-over-year stickiness, from `audible idp-stickiness` over
+# STICKINESS_SEASONS (4 folds). High -> trust prior; low -> regress to the positional mean.
 # tackles measured directly; sacks/qb_hit share the pass-rush signal; INT/FF are noise.
 STICKINESS_WEIGHTS: dict[str, dict[str, float]] = {
     "LB": {
