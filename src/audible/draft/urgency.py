@@ -145,13 +145,18 @@ def detect_run(recent: Iterable[Mapping[str, Any]], window: int = 8) -> dict[str
     staircase inside the top five at 13-16 points each.
     """
     picks = list(recent)[:window]
+    # Said in the payload because `recent_picks.runs` counts by a different rule and window
+    # (state.RUN_WINDOW): two rules is fine, two unlabelled rules is how a model reports a
+    # WR run from one tool and none from the other.
+    rule = (f"a run is at least 3 picks and at least half of the last {window} picks "
+            f"at one position")
     counts: dict[str, int] = {}
     for p in picks:
         pos = str(p.get("position") or "?").upper()
         counts[pos] = counts.get(pos, 0) + 1
     if not picks:
         return {"window": 0, "counts": {}, "run_position": None, "run_count": 0,
-                "advice": None}
+                "advice": None, "rule": rule}
     # "?" is what `_recent_picks` writes for a pick whose player is not on the board -- an
     # ESPN id the bridge could not translate, most often. It is an absence of information,
     # not a position, and counting it as one produced "7 of the last 8 picks were ?" with
@@ -159,7 +164,7 @@ def detect_run(recent: Iterable[Mapping[str, Any]], window: int = 8) -> dict[str
     named = {k: v for k, v in counts.items() if k != "?"}
     if not named:
         return {"window": len(picks), "counts": counts, "run_position": None,
-                "run_count": 0, "advice": None}
+                "run_count": 0, "advice": None, "rule": rule}
     pos, n = max(named.items(), key=lambda kv: (kv[1], kv[0]))
     # Half the window at one position is a run worth naming. Below that it is a draft.
     is_run = n * 2 >= len(picks) and n >= 3
@@ -173,6 +178,7 @@ def detect_run(recent: Iterable[Mapping[str, Any]], window: int = 8) -> dict[str
             f"position cheaper, so joining it late is usually how you reach. Join only "
             f"for a named tier cliff."
         ) if is_run else None,
+        "rule": rule,
     }
 
 
@@ -252,13 +258,27 @@ TOP_N = 12
 LAST_PICK = "THIS IS MY LAST PICK -- there is no later pick of mine to measure to"
 
 
-def is_last_pick(clock: Mapping[str, Any]) -> bool:
-    """The seat is resolved and holds no pick after this one.
+NO_PICK_LEFT = "I have no pick left in this draft, so there is nothing to recommend."
 
-    `survival_horizon` is None for that AND for an unresolved seat, and the two must never be
-    reported as each other. `my_picks_remaining` is None only when the seat is unknown.
+
+def is_last_pick(clock: Mapping[str, Any]) -> bool:
+    """Exactly one pick of mine is still to be made, and it is the last.
+
+    `survival_horizon` is None for that, for an unresolved seat AND for every state after my
+    last pick, and these must never be reported as each other. `my_picks_remaining` counts
+    the pick being made: None when the seat is unknown, 0 once my last pick is behind me
+    (the room may still be drafting, or the clock may be complete). Only 1 is the last pick.
     """
-    return clock.get("survival_horizon") is None and clock.get("my_picks_remaining") is not None
+    return clock.get("survival_horizon") is None and clock.get("my_picks_remaining") == 1
+
+
+def no_pick_left(clock: Mapping[str, Any]) -> bool:
+    """I hold no pick to make: my last is made (`my_picks_remaining` 0) or the clock is over.
+
+    The two are different states and both land here -- the room can keep drafting after my
+    last pick, and a draft can end with the seat never resolved.
+    """
+    return bool(clock.get("complete")) or clock.get("my_picks_remaining") == 0
 
 
 def candidate_pool(
@@ -331,6 +351,7 @@ def the_call(
     needs: Mapping[str, RosterNeed],
     available_entries: Sequence[Any],
     last_pick: bool = False,
+    no_pick_left: bool = False,
 ) -> dict[str, Any]:
     """One named pick -- `recommend`'s order, minus who can wait -- and the runner-up.
 
@@ -354,7 +375,13 @@ def the_call(
     When everyone with value and a price will last, waiting is no reason to name a player
     worth nothing, so `recommend`'s first row is named if it has both. Only the first: taking
     a later valued row would be a ranking neither surface has.
+
+    With *no_pick_left* (see :func:`no_pick_left`) there is no pick to name: the answer says
+    so, before anything else, and never reads as an unresolved seat or as a last pick.
     """
+    if no_pick_left:
+        return {"pick": None, "runner_up": None, "considered": 0,
+                "fallback_took_recommend": False, "why_none": NO_PICK_LEFT}
     if not candidates:
         return {"pick": None, "runner_up": None, "considered": 0,
                 "fallback_took_recommend": False,

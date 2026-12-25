@@ -34,16 +34,18 @@ from ..draft.live import LiveView
 from ..draft.service import CockpitService
 from ..draft.urgency import (
     LAST_PICK,
+    NO_PICK_LEFT,
     candidate_pool,
     confidence,
     detect_run,
     is_last_pick,
+    no_pick_left,
     roster_needs,
     survives_by,
     the_call,
 )
+from .state import RUNS_RULE, build_state, served_byes
 from .state import _player as _state_player
-from .state import build_state, served_byes
 
 # Responses are read on a 60-second clock, so they are capped hard. A dump of 60 players is
 # not more useful than 10; it is less useful.
@@ -326,11 +328,27 @@ def _horizon(s: Mapping[str, Any]) -> dict[str, Any]:
     return {"next_pick": _next_pick(s), "last_pick": is_last_pick(s.get("clock") or {})}
 
 
-def _full_rows(service: CockpitService, view: LiveView) -> list[dict[str, Any]]:
-    """Every available player, joined the same way as a row in the served slice."""
+_SCORE_KEYS = ("effective_score", "marginal_start_factor", "bye_conflict_penalty")
+
+
+def _full_rows(
+    service: CockpitService, view: LiveView, s: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """Every available player, joined the same way as a row in the served slice.
+
+    The ordering numbers are computed once, in `state._score_rows`, over the served slice
+    only; a player in it carries the same three here, and one deeper than that carries
+    none (null, not zero: he was never scored).
+    """
     byes = served_byes(service)
     usage = getattr(service, "usage", None)
-    return [_state_player(c, byes=byes, usage=usage) for c in view.ranked]
+    scored = {p["id"]: p for p in s["best_available"]}
+    rows = [_state_player(c, byes=byes, usage=usage) for c in view.ranked]
+    for row in rows:
+        served = scored.get(row["id"])
+        if served is not None:
+            row.update({k: served.get(k) for k in _SCORE_KEYS})
+    return rows
 
 
 def _slim(
@@ -359,7 +377,15 @@ def _slim(
         "opportunity_rank": player["opp_rank"],
         # None, not a number, when the market does not price him: survival is UNKNOWN there,
         # and reporting 100% would read as "safe to wait" on no evidence at all.
-        "survival_pct": round(player["survival"] * 100) if player.get("adp_known") else None,
+        #
+        # Also None when there is no later pick of mine to measure to (seat unresolved, my
+        # last pick, draft over): `live.survival()` returns 1.0 there because it has nobody to
+        # survive, and "100%" beside a null `survives_by` contradicts itself. `priced_by_market`
+        # below is a fact about the player and keeps its meaning.
+        "survival_pct": (
+            round(player["survival"] * 100)
+            if player.get("adp_known") and next_pick is not None else None
+        ),
         "priced_by_market": player.get("adp_known", True),
         "fills_a_need": player["fills_need"],
         "grab_now": player["grab_now"],
@@ -391,7 +417,24 @@ def _slim(
             else f"ADP {adp} - next pick {next_pick} = {survives_by(adp, next_pick):+}"
         ),
         "survival_confidence": confidence(player.get("position")),
+        # The number `recommend` orders by and its two parts, as `state._score_rows` computed
+        # them (null where the row was never scored). A row that sits above a better VORP
+        # rank has to be able to say why.
+        "effective_score": player.get("effective_score"),
+        "marginal_start_factor": player.get("marginal_start_factor"),
+        "bye_conflict_penalty": player.get("bye_conflict_penalty"),
     }
+
+
+# What `ordering.recommendation_order` does, in its own terms. Roster need appears nowhere in
+# it: an empty slot narrows the pool once every pick is committed (`candidate_pool`) and
+# otherwise changes nothing, so this must not call need a tiebreaker (review 2026-12-25, 11).
+_ORDER_BASIS = (
+    "grab-now players (the market says they will be gone before my next pick) come first, "
+    "then league value discounted for depth (the weeks he would actually start) and for bye "
+    "collisions with my roster; ties go to the lower VORP rank; a kicker or defence never "
+    "moves up because of another player's bench discount"
+)
 
 
 def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> FastMCP:
@@ -437,7 +480,9 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
             "my_picks_remaining": clock["my_picks_remaining"],
             "slack_picks": clock["slack_picks"],
             "draft_complete": clock["complete"],
-            "draft_started": s["draft"]["started"],
+            # The page's `draft.started` follows the platform status, which stays `pre_draft`
+            # for a league mirrored by hand. Any pick, synced or by hand, means it started.
+            "draft_started": s["draft"]["started"] or bool(s["recent_picks"]),
             "unfilled_starting_slots": roster["unfilled"],
             "sync": _sync(s),
         }
@@ -462,7 +507,7 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         # value, so filtering it answers "how many LBs are in the top 60" (2) when the question
         # is "how many LBs are available" (1,136).
         view = service.view()
-        rows = s["best_available"] if view is None else _full_rows(service, view)
+        rows = s["best_available"] if view is None else _full_rows(service, view, s)
         refusal: str | None = None
         if position and position.strip():
             keep, label = _position_filter(service.config, position)
@@ -499,7 +544,7 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         clock = s["clock"]
         rivals = clock["opponent_picks_until_horizon"]
         unfilled = s["roster"]["unfilled"]
-
+        none_left = no_pick_left(clock)
         # An unfilled starting slot is only a CONSTRAINT once every remaining pick is
         # committed to one. Before that it is a preference, and treating it as a filter is
         # how this tool recommended a D/ST in round 7: six picks in, FLEX was already filled
@@ -536,7 +581,10 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         # `vorp_rank` remains last as a total order, so the below-replacement tail (whose
         # value clamps to zero) keeps the board's own sequence rather than an arbitrary one.
         # The one exception to the scalar, K and D/ST, is in `ordering.recommendation_order`.
-        ranked = ordering.recommendation_order(candidates)[:limit]
+        # After my last pick (the room may still be drafting) and after the draft there is
+        # nothing to rank: ranking anyway produced "THIS IS MY LAST PICK" and a kicker for a
+        # pick that does not exist.
+        ranked = [] if none_left else ordering.recommendation_order(candidates)[:limit]
 
         out = []
         for p in ranked:
@@ -558,6 +606,26 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
                 bits.append("unlikely to survive -- take him now or lose him")
             if p["deviation"]:
                 bits.append("our opportunity model disagrees sharply with consensus here")
+            # The two things that move a row off plain VORP order, with their numbers; see
+            # `ordering.effective_score` (value x factor - penalty).
+            penalty = row["bye_conflict_penalty"]
+            if isinstance(penalty, int | float) and penalty > 0:
+                week = p.get("bye_week")
+                bits.append(
+                    f"bye collision{f' (week {week})' if week else ''} with my roster costs "
+                    f"{penalty:.2f} points off his value"
+                )
+            factor = row["marginal_start_factor"]
+            if isinstance(factor, int | float) and factor < 1.0:
+                bits.append(
+                    f"depth discount: counts {factor:.2f} of his value because I already "
+                    f"hold more {p['position']} than I can start"
+                )
+            if row["effective_score"] is not None and (
+                (isinstance(penalty, int | float) and penalty > 0)
+                or (isinstance(factor, int | float) and factor < 1.0)
+            ):
+                bits.append(f"ordered by effective score {row['effective_score']:.2f}")
             row["reason"] = "; ".join(bits)
             out.append(row)
 
@@ -582,8 +650,28 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
                 for p in candidates
             ],
             next_pick=_next_pick(s), last_pick=is_last_pick(clock),
+            no_pick_left=none_left,
             needs=needs, available_entries=available,
         )
+
+        if none_left:
+            return {
+                "the_call": call,
+                "run": detect_run(s["recent_picks"]),
+                "recommendations": [],
+                "message": NO_PICK_LEFT,
+                "unfilled_starting_slots": unfilled,
+                "starters_complete": s["roster"]["starters_complete"],
+                "picks_until_mine": clock["picks_until_me"],
+                "rival_picks_before_my_next": rivals,
+                "my_picks_remaining": 0,
+                "slack_picks": slack,
+                # True only when the clock is complete: after my last pick the room may
+                # still be drafting.
+                "draft_complete": clock["complete"],
+                "basis": NO_PICK_LEFT,
+                "sync": _sync(s),
+            }
 
         return {
             "the_call": call,
@@ -597,10 +685,10 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
             "slack_picks": slack,
             "basis": (
                 "every remaining pick is committed to an unfilled starting slot, so only "
-                "players who fill one are considered"
+                "players who fill one are considered; " + _ORDER_BASIS
                 if forced else
-                "league value first, with survival to my next pick ahead of it and roster "
-                "need as the tiebreaker -- there are still more picks than empty slots"
+                "there are still more picks than empty slots, so roster need neither filters "
+                "nor reorders; " + _ORDER_BASIS
             ),
             "sync": _sync(s),
         }
@@ -623,7 +711,7 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
                 "sync": _sync(s),
             }
         view = service.view()  # search the full pool, not the served slice
-        pool = s["best_available"] if view is None else _full_rows(service, view)
+        pool = s["best_available"] if view is None else _full_rows(service, view, s)
         hits = _match_names(name, pool)
         # Every pick made, not the page's 12-row feed: from pick 13 on "drafted" and "was
         # never on the board" were the same answer. Searched even when someone available fits,
@@ -680,7 +768,7 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
                 "sync": _sync(s),
             }
         view = service.view()  # full pool, so a deep player is comparable
-        pool = s["best_available"] if view is None else _full_rows(service, view)
+        pool = s["best_available"] if view is None else _full_rows(service, view, s)
         drafted_pool = _drafted_rows(service)
         found: list[dict[str, Any]] = []
         missing: list[str] = []
@@ -754,6 +842,8 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
             ],
             "position_counts_last_10": s["counts_last10"],
             "runs": s["runs"],
+            # `recommend.run` counts by another rule and window; each says its own.
+            "runs_rule": RUNS_RULE,
             "tier_cliffs": s["cliffs"],
             "sync": _sync(s),
         }
