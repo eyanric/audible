@@ -49,9 +49,10 @@ from typing import Any
 
 from audible.config import load_league
 from audible.config.loader import LEAGUES_DIR
+from audible.draft.service import CockpitService
 from audible.draft.urgency import TOP_N, _need_score, roster_needs
 from audible.server.state import build_state
-from sim.harness import current_pick_after, entry, filler, service
+from sim.harness import call, current_pick_after, entry, filler, service
 
 BOYFUN = load_league(LEAGUES_DIR / "sleeper_boyfun.toml")
 GREEN_HOPE = load_league(LEAGUES_DIR / "espn_green_hope.toml")
@@ -64,11 +65,11 @@ DEPTH = (
 )
 
 
-def _state(
+def _service(
     config: Any, tmp_path: Path, mine: list[tuple[str, str, str, int]],
     extra: list[tuple[str, str, str, int]],
-) -> dict[str, Any]:
-    """Build the page's own payload for a roster of *mine* with *extra* still available.
+) -> CockpitService:
+    """The cockpit for a roster of *mine* with *extra* still available.
 
     `current_pick_after` rather than a hand-counted pick number: a seat that has not reached
     its Nth turn silently leaves the surplus ids ON THE BOARD, and the gate then measures a
@@ -77,12 +78,19 @@ def _state(
     entries = [entry(pid, name, pos, rank) for pid, name, pos, rank in (*mine, *extra)]
     for prefix, count, pos, first in DEPTH:
         entries += filler(prefix, count, pos, first)
-    svc = service(
+    return service(
         config, tmp_path,
         current_pick=current_pick_after(len(mine), config.num_teams),
         entries=entries, my_player_ids=[m[0] for m in mine],
     )
-    return build_state(svc)
+
+
+def _state(
+    config: Any, tmp_path: Path, mine: list[tuple[str, str, str, int]],
+    extra: list[tuple[str, str, str, int]],
+) -> dict[str, Any]:
+    """Build the page's own payload for a roster of *mine* with *extra* still available."""
+    return build_state(_service(config, tmp_path, mine, extra))
 
 
 def _slice(state: dict[str, Any]) -> list[dict[str, Any]]:
@@ -474,26 +482,102 @@ def test_control_slice_the_receiver_still_has_a_startable_slot(tmp_path: Path) -
     assert rows[SLICE_WR[0]]["effective_score"] > rows[SLICE_BACKS[0][0]]["effective_score"]
 
 
-def test_the_call_looks_past_a_slice_full_of_one_surplus_position(tmp_path: Path) -> None:
-    """RED before the cap was moved onto the composed scalar.
+# --- 2026-12-25: what 0.3.0 actually promises on this board -----------------------------
+#
+# These two gates were written against the 0.2.x rule ("The Call names the best
+# `effective_score`") and went red when 0.3.0 made The Call rank as `recommend` does
+# (CHANGELOG 0.3.0; `draft/ordering.py::recommendation_order`): `grab_now` first, THEN
+# `effective_score`. On the 14-back board every back is `grab_now` and the receiver is not --
+# he is the 15th player by ADP against 14 rival picks before my next turn -- so BOTH surfaces
+# name `rb_top1`, and `tests/test_the_call_value_first.py::
+# test_a_player_about_to_go_leads_as_in_recommend` pins that. The ENGINE was right and the gates
+# stale. What they were written to protect -- a cap or a re-sort must not override the ranking,
+# at a depth past the top twelve by board rank -- is tested below on the 13-back board, where
+# the receiver is the 14th player by ADP, so he is `grab_now` too, and still sits outside the
+# top twelve by board rank.
 
-    A cap on "the best N candidates" that ranks by a different number from the one it slices
-    by is a filter silently overriding the ranking it feeds.
+SLICE_BACKS_13 = SLICE_BACKS[:13]
+
+
+def _slice_case_13(tmp_path: Path) -> CockpitService:
+    return _service(GREEN_HOPE, tmp_path, SLICE_ROSTER, [*SLICE_BACKS_13, SLICE_WR])
+
+
+def _first_recommended(tool_out: dict[str, Any]) -> str:
+    return str(tool_out["recommendations"][0]["id"])
+
+
+def test_control_slice_13_the_receiver_is_urgent_and_outside_the_board_top(
+    tmp_path: Path,
+) -> None:
+    """CONTROL, GREEN both sides. What makes the 13-back board a test of the cap.
+
+    Every one of the top twelve BY BOARD RANK is a surplus back, the receiver is `grab_now`
+    like them (so the leading key ties and the scalar decides), and he is outside the
+    twelve. Without all of that, naming him proves nothing about depth.
     """
+    state = build_state(_slice_case_13(tmp_path))
+    by_rank = sorted(state["best_available"], key=lambda p: p["vorp_rank"])
+    top = by_rank[:TOP_N]
+    assert {p["position"] for p in top} == {"RB"}
+    assert all(p["marginal_start_factor"] < 0.25 for p in top)
+    rows = {p["id"]: p for p in state["best_available"]}
+    wr = rows[SLICE_WR[0]]
+    assert wr["grab_now"] is True, "precondition: urgent like the backs, so value decides"
+    assert all(p["grab_now"] for p in top)
+    assert wr["id"] not in {p["id"] for p in top}, "precondition: outside the top 12 by rank"
+    assert wr["effective_score"] > rows[SLICE_BACKS_13[0][0]]["effective_score"]
+
+
+def test_control_slice_14_the_receiver_can_wait(tmp_path: Path) -> None:
+    """CONTROL, GREEN both sides. Why the 14-back board names a back: the market says the
+    receiver lasts, and the backs do not."""
     state = _slice_case(tmp_path)
+    rows = {p["id"]: p for p in state["best_available"]}
+    assert rows[SLICE_WR[0]]["grab_now"] is False
+    assert all(rows[b[0]]["grab_now"] for b in SLICE_BACKS)
+
+
+def test_the_call_looks_past_a_slice_full_of_one_surplus_position(tmp_path: Path) -> None:
+    """RED before the cap was moved onto the composed scalar; green again at 0.3.0.
+
+    Among equally urgent candidates the scalar decides, and it must be able to reach a row the
+    board-rank top twelve never contains. A cap on "the best N candidates" that ranks by a
+    different number from the one it slices by is a filter silently overriding the ranking.
+    """
+    svc = _slice_case_13(tmp_path)
+    state = build_state(svc)
+    recommended = _first_recommended(call(svc, "recommend", limit=5))
     pick = _named(state)
+    assert recommended == SLICE_WR[0], "`recommend` itself must name the receiver here"
     assert pick.get("id") == SLICE_WR[0], (
         f"The Call names {pick.get('name')} ({pick.get('position')}, board "
         f"#{pick.get('board_rank')}) with four backs already held against three "
-        f"RB-startable slots. The receiver at board #{SLICE_WR[3]} scores higher on the "
-        f"very number this ordering uses, and sits outside the top-12 BY BOARD RANK."
+        f"RB-startable slots, all as urgent as the receiver. The receiver at board "
+        f"#{SLICE_WR[3]} scores higher on the very number this ordering uses, and sits "
+        f"outside the top-12 BY BOARD RANK."
     )
 
 
 def test_the_call_still_agrees_with_recommend_when_the_answer_is_deep(
     tmp_path: Path,
 ) -> None:
-    """The whole point of the change: one board, one number, one answer -- at any depth."""
-    state = _slice_case(tmp_path)
-    best = max(state["best_available"], key=lambda p: float(p["effective_score"]))
-    assert _named(state).get("id") == best["id"]
+    """One board, one order, one answer -- on the page, over MCP, and at any depth.
+
+    Both boards: 13 backs (the answer sits outside the board-rank top twelve) and 14 (the
+    answer is the first back because only the backs are `grab_now`). The page's The Call, the
+    MCP `the_call`, and `recommend`'s first row must be the same player on each.
+    """
+    expected = {13: SLICE_WR[0], 14: SLICE_BACKS[0][0]}
+    for backs, want in expected.items():
+        svc = _service(GREEN_HOPE, tmp_path / f"b{backs}", SLICE_ROSTER,
+                       [*SLICE_BACKS[:backs], SLICE_WR])
+        out = call(svc, "recommend", limit=5)
+        page = _named(build_state(svc))
+        recommended = _first_recommended(out)
+        assert recommended == want, f"{backs} backs: recommend named {recommended}, not {want}"
+        assert page.get("id") == recommended, (
+            f"{backs} backs: the page's Call names {page.get('id')}, recommend {recommended}")
+        assert out["the_call"]["pick"]["id"] == recommended, (
+            f"{backs} backs: MCP the_call names {out['the_call']['pick']['id']}, "
+            f"recommend {recommended}")
