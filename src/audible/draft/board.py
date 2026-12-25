@@ -14,6 +14,7 @@ other -- which is the whole product.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from ..config.schema import LeagueConfig
@@ -29,6 +30,8 @@ from .signals import (
     team_vacated_shares,
     trajectory_factors,
 )
+
+log = logging.getLogger("audible.draft.board")
 
 OFFENSE = frozenset({"QB", "RB", "WR", "TE"})
 IDP = frozenset({"DL", "LB", "DB"})
@@ -189,17 +192,66 @@ def _project_line(
     return _Proj(consensus, "consensus", 0.0, 0.0, consensus, adp, ())
 
 
+class MissingProjectionsError(RuntimeError):
+    """A position the league starts has no projection line at all for the season asked for.
+
+    Early in a year the upstream has not published yet; a board built from what is left
+    (a league with no WRs on it) is a board nobody should draft from, so it is not built.
+    """
+
+
+def _started_positions(config: LeagueConfig) -> frozenset[str]:
+    """Positions a weekly starter slot accepts (bench and IR slots demand nothing)."""
+    return frozenset(
+        pos for slot in config.starting_slots for pos in config.slot_eligibility[slot]
+    )
+
+
+def _check_projected_positions(
+    config: LeagueConfig, lines: list[RawPlayerLine], season: int
+) -> None:
+    """Raise for a started QB/RB/WR/TE with no line for `season`; warn for any other position.
+
+    The offensive four anchor every ranking, so a hole there is an error that names the season
+    and the position. K, D/ST and IDP are thinner upstream sources and the board is still
+    usable without them, so they cost a warning.
+    """
+    have = {line.primary_position for line in lines}
+    missing = sorted(_started_positions(config) - have)
+    core = [pos for pos in missing if pos in OFFENSE]
+    for pos in missing:
+        if pos not in OFFENSE:
+            log.warning("no %s projection lines for season %d; league %s starts %s, so that "
+                        "position will be empty on the board", pos, season, config.key, pos)
+    if core:
+        raise MissingProjectionsError(
+            f"no projection lines for {', '.join(core)} for season {season}: league "
+            f"{config.key} starts them and the source has not published them yet"
+        )
+
+
 def build_board(
     config: LeagueConfig,
-    prior_season: int = 2025,
-    cur_season: int = 2026,
+    prior_season: int | None = None,
+    cur_season: int | None = None,
 ) -> DraftBoard:
-    """Fetch every board input from the network (or the disk cache), then assemble."""
+    """Fetch every board input from the network (or the disk cache), then assemble.
+
+    Without seasons the board is the config's: projections, rosters and the draft class of
+    `config.season`, usage and opportunity data of the year before. The backtest harness
+    passes its own pair for a finished season.
+    """
     from ..adapters.sleeper import SleeperAdapter
     from ..crosswalk import Crosswalk
 
+    if cur_season is None:
+        cur_season = config.season
+    if prior_season is None:
+        prior_season = cur_season - 1
+
     with SleeperAdapter() as sleeper:
         lines = sleeper.raw_player_lines(config, season=cur_season)
+    _check_projected_positions(config, lines, cur_season)
 
     xwalk = Crosswalk.from_nflverse()
     dc_by_gsis, dc_by_name = load_draft_capital(cur_season)

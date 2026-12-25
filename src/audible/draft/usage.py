@@ -10,8 +10,8 @@ built, ranked and frozen before any of this is looked up, and the lookup is keye
 board's own player id. A missing usage row moves a player on the board by exactly nothing,
 which is the property `qa_board_invariants` asserts rather than assumes.
 
-SEASONS. Usage is PRIOR-season (2025) observed volume; the depth-chart slot and the bye
-week are CURRENT-season (2026), because those are the only ones you can act on.
+SEASONS. Usage is PRIOR-season observed volume; the depth-chart slot and the bye
+week are CURRENT-season, because those are the only ones you can act on.
 
 DEGRADATION. Every source is read through the nflverse disk cache, and each is wrapped so a
 failure costs one field rather than the board. `missing_sources` records what could not be
@@ -60,8 +60,8 @@ def _safe(name: str, fn, missing: list[str]):
 
 
 def load_usage(
-    prior_season: int = 2025,
-    cur_season: int = 2026,
+    prior_season: int,
+    cur_season: int,
     byes: dict[str, int] | None = None,
 ) -> UsageTable:
     """Assemble every displayed usage field, keyed by SLEEPER player id (the board's key).

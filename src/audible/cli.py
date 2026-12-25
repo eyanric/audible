@@ -734,7 +734,7 @@ def _refresh_byes_and_usage(seasons: Sequence[int]) -> list[tuple[str, str, str]
             elif report["teams"]:  # 0 teams is the empty source, named by its origin below
                 problems.append((f"schedules_{season}", "INCONSISTENT",
                                  "the byes failed their own consistency check"))
-        usage = load_usage(byes=byes)
+        usage = load_usage(season - 1, season, byes=byes)
         for name in usage.missing_sources:
             problems.append((name, "MISSING", "could not be loaded"))
         del usage  # the depth chart is large; nothing keeps it past this season

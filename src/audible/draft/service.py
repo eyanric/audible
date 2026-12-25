@@ -559,7 +559,10 @@ class CockpitService:
             # rather than at module scope so `draft` keeps no import-time edge to `server`.
             from ..server.state import bye_weeks
 
-            self.usage = load_usage(byes=bye_weeks(self.config.season))
+            season = self.config.season
+            # Usage is the year before's observed volume; the depth chart and the byes are
+            # the season's own.
+            self.usage = load_usage(season - 1, season, byes=bye_weeks(season))
             if self.usage.missing_sources:
                 log.warning("usage context degraded, missing: %s",
                             ", ".join(self.usage.missing_sources))

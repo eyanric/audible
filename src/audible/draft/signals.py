@@ -30,7 +30,7 @@ class TrajInfo:
     season_mean: float
 
 
-def current_team_by_gsis(season: int = 2026) -> dict[str, str]:
+def current_team_by_gsis(season: int) -> dict[str, str]:
     """gsis_id -> current-season team (for situation-change and vacated-share lookup)."""
     import polars as pl
 
@@ -43,9 +43,7 @@ def current_team_by_gsis(season: int = 2026) -> dict[str, str]:
     return out
 
 
-def team_vacated_shares(
-    prev_season: int = 2025, cur_season: int = 2026
-) -> dict[str, VacatedShares]:
+def team_vacated_shares(prev_season: int, cur_season: int) -> dict[str, VacatedShares]:
     """Per team: prior-season target/carry share of players no longer on the team."""
     import polars as pl
 
@@ -90,7 +88,7 @@ def team_vacated_shares(
 
 
 def trajectory_factors(
-    season: int = 2025, recent_games: int = 6, bound: float = 0.20
+    season: int, recent_games: int = 6, bound: float = 0.20
 ) -> dict[str, TrajInfo]:
     """gsis_id -> bounded recent/season usage ratio (targets+carries) and the raw means."""
     import polars as pl

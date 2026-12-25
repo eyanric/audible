@@ -150,7 +150,7 @@ def main() -> int:
     from audible.draft.usage import load_usage
 
     print("loading usage context...")
-    usage = load_usage()
+    usage = load_usage(cfg.season - 1, cfg.season)
     if usage.missing_sources:
         raise SystemExit(
             f"refusing to pin a degraded usage table; missing {usage.missing_sources}")

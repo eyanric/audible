@@ -37,7 +37,7 @@ class DraftCapital:
 
 
 def load_draft_capital(
-    season: int = 2026,
+    season: int,
 ) -> tuple[dict[str, DraftCapital], dict[str, DraftCapital]]:
     """Return (by gsis_id, by normalized name) lookups for a draft class."""
     from ..adapters.nflverse import draft_picks_frame
