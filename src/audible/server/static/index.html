@@ -470,6 +470,10 @@ col.w-act{width:140px}
 /* F3: the confirmation lands in the cell that was clicked, not only in a grey string
    in a panel header 900px away. Held for ~1.2s, then the row leaves on the next poll. */
 .mark.is-done{border-color:var(--txt-2);background:#2f3742;color:var(--txt)}
+.mark.is-pending{
+  border-style:dashed;color:var(--txt-2);cursor:progress;
+  padding:0 8px;font-size:13px;letter-spacing:0;   /* SENDING… must fit the 96px cell */
+}
 .mark.is-done.is-draft{border-color:var(--safe);background:var(--safe);color:#08150f}
 @media (hover:hover){
   .mark:hover{border-color:var(--urgent);color:var(--urgent);background:#2a1f1c}
@@ -528,6 +532,9 @@ col.w-act{width:140px}
 
 .note{font-family:var(--f-cond);font-size:11px;letter-spacing:.04em;color:var(--txt-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:250px}
 .note.err{color:var(--urgent)}
+/* The give-up sentence (F5) says two things and both matter, so it gets the room the
+   header has on a desktop; the full text is also the tooltip. */
+.note.long{max-width:700px}
 /* F4: this used to be `hidden` until `takenStack` was non-empty, so the control MOVED
    the first time it was ever needed. Permanent and disabled instead -- the same reason
    `#thumbUndo` is disabled rather than hidden on the phone. */
@@ -1052,6 +1059,11 @@ col.w-act{width:140px}
 
 var POLL_MS = 2000;
 var TICK_MS = 500;
+/* A request with no answer is given up after this long (F4, F5 of the 2026-12-25 review).
+   The browser itself waits for minutes on an answer a Wi-Fi blip ate, and every guard below
+   (one poll at a time, one mark per player) waits with it -- so the page sets its own limit. */
+var POLL_TIMEOUT_MS = 8000;
+var ACTION_TIMEOUT_MS = 8000;
 var MAX_ROWS = 140;        // hard cap on rendered best-available rows
 var GRAB_CAP = 5;
 
@@ -1190,7 +1202,14 @@ var S = {
   pausedPickSilence: null,
   filter: "ALL",
   query: "",
-  inflight: false,
+  poll: null,            // the poll under way: {ctl, byPage}; never two at once
+  seq: 0,                // requests are numbered as they are SENT: the page's own counter,
+                         // never read from the server, so a server restart cannot confuse it
+  appliedSeq: 0,         // the newest request whose state has been applied
+  noteSeq: 0,            // the request whose words the note and Undo label carry
+  shadow: {},            // id -> seq of a mark answered 2xx whose state was dropped: not live
+  stackStaleSeq: null,   // a mark/undo was given up: the next state sent after it sets Undo
+  undoPending: null,     // {seq} while an undo is under way
   fetchFail: 0,
   lastFetchError: null,
   lastGoodClock: null,   // wall clock of our last successful fetch
@@ -1202,9 +1221,10 @@ var S = {
   complete: false,       // every pick in the draft has been made; nothing can be marked
   sortKey: null,         // null = the board's own order (by value rank)
   sortDir: 0,            // +1 ascending, -1 descending
-  markPending: {},       // id -> true while its POST is in flight (double-click guard)
+  markPending: {},       // id -> {seq} while its POST is under way (double-click guard)
   actionMsg: "",
   actionErr: false,
+  actionLong: false,     // the note is the F5 give-up sentence: wider than the usual cap
   tabsBuilt: false,
   seenPos: {},           // sticky: a tab that has appeared never disappears
   tabKeys: []            // digit -> tab key, over the visible tabs only
@@ -1273,9 +1293,9 @@ function createPlayerRow(scope) {
 }
 
 /* THE ONE ACTION, from either entry point. `markTaken` is guarded per id, so a
-   double-click cannot push two entries onto `takenStack`; the flash is optimistic
-   because the row leaves the board on the next poll and the confirmation has to be
-   visible before it goes. */
+   double-click cannot push two entries onto `takenStack`. While the POST is under way the
+   button says SENDING…; the done style (TAKEN / DRAFTED) is for a 2xx answer only -- it
+   used to flash on the click, so it showed for marks that failed or never answered. */
 function fireMark(rec) {
   if (rec.id == null) return;
   // The server rejects a 129th pick but `/api/taken` still answers 200 with state, so
@@ -1283,8 +1303,16 @@ function fireMark(rec) {
   // that was never recorded.
   if (S.complete) return;
   if (S.markPending[String(rec.id)]) return;
-  flashMark(rec, !!S.myPick);
   markTaken(rec.id, rec.name.textContent);
+}
+
+/* Every button for this player: he can sit in Grab now and in Best available at once. */
+function markRows(key, fn) {
+  Array.prototype.forEach.call(document.querySelectorAll("tr.prow"), function (tr) {
+    if (tr.getAttribute("data-id") !== key) return;
+    var b = tr.querySelector("button.mark");
+    if (b) fn({ btn: b, id: key });
+  });
 }
 
 function flashMark(rec, mine) {
@@ -1306,6 +1334,20 @@ function flashMark(rec, mine) {
    my seat -- including the back-to-back 8/9 turn, which is still picks_until_me === 0. */
 function setMarkLabel(rec) {
   var b = rec.btn;
+  // Under way: words that differ from the done state, and the guard in fireMark keeps the
+  // row from taking a second mark. The label survives every re-render until it is answered.
+  var pending = !!S.markPending[String(rec.id)];
+  b.classList.toggle("is-pending", pending);
+  if (pending) {
+    delete b.dataset.flash;
+    delete b.dataset.flashId;
+    b.classList.remove("is-done");
+    setText(b, "SENDING…");
+    setAttr(b, "title", "Sending — waiting for the server's answer");
+    setAttr(b, "aria-busy", "true");
+    return;
+  }
+  setAttr(b, "aria-busy", null);
   if (b.dataset.flash === "1") {
     // a recycled row now holds a different player; the stale flash must not stick to him
     if (b.dataset.flashId === String(rec.id)) return;
@@ -2016,8 +2058,10 @@ function renderCentre(d) {
   renderCall(d);
 
   var clock = d.clock || {};
-  var grab = (d.grab_now || []).slice(0, GRAB_CAP);
-  var best = d.best_available || [];
+  // A player whose mark was answered 2xx is not live, whatever an older state still says.
+  function notShadowed(p) { return !Object.prototype.hasOwnProperty.call(S.shadow, String(p.id)); }
+  var grab = (d.grab_now || []).filter(notShadowed).slice(0, GRAB_CAP);
+  var best = (d.best_available || []).filter(notShadowed);
 
   // grab now
   setHidden($("grabEmpty"), grab.length > 0);
@@ -2199,7 +2243,8 @@ function renderRight(d) {
 function renderAction() {
   var note = $("actionNote"), btn = $("undoBtn");
   setText(note, S.actionMsg || "");
-  setClassName(note, "note" + (S.actionErr ? " err" : ""));
+  setAttr(note, "title", S.actionMsg || null);
+  setClassName(note, "note" + (S.actionErr ? " err" : "") + (S.actionLong ? " long" : ""));
   // The thumb bar's Undo is DISABLED rather than hidden: on a phone the bar is fixed
   // furniture, and a control that appears and vanishes moves the other three under a
   // thumb that is already on its way down. F4: the desktop Undo now works the same way,
@@ -2217,9 +2262,13 @@ function renderAction() {
   var name = local ? local.name : (srv.name || null);
 
   setHidden(btn, false);
-  btn.disabled = !can;
-  if (thumb) thumb.disabled = !can;
-  if (!can) {
+  btn.disabled = !can || !!S.undoPending;
+  if (thumb) thumb.disabled = !can || !!S.undoPending;
+  if (S.undoPending) {
+    setText(btn, "Undoing…");
+    setAttr(btn, "title", "Undoing — waiting for the server's answer");
+    if (thumb) setAttr(thumb, "title", "Undoing — waiting for the server's answer");
+  } else if (!can) {
     setText(btn, "Undo");
     setAttr(btn, "title", "Nothing to undo");
     if (thumb) setAttr(thumb, "title", "Nothing to undo");
@@ -2254,24 +2303,89 @@ function applyState(d) {
   render(d);
 }
 
+/* ORDER (F6). Every request is numbered as it is sent, and a state is applied only if no
+   answer to a LATER request has been applied. The network may deliver answers in any order;
+   the server answered each correctly, and an older state applied after a newer one put a
+   marked player back on the board. A poll sent before a mark that has been answered is older
+   than that mark, so it is dropped by the same rule. The numbers are the page's own and
+   never compared with anything the server says, so a server restart changes nothing.
+   Returns whether the state was applied. */
+function acceptState(n, d) {
+  if (!d || typeof d !== "object") throw new Error("bad payload");
+  // ANY 2xx answer proves the server is alive, applied or not.
+  S.fetchFail = 0;
+  S.lastFetchError = null;
+  if (n <= S.appliedSeq) {
+    if (S.data) render(S.data);
+    return false;
+  }
+  S.appliedSeq = n;
+  // A state sent after a mark answered 2xx is newer than that answer: he is live or gone
+  // by the server's word again, not by the page's.
+  Object.keys(S.shadow).forEach(function (id) { if (S.shadow[id] < n) delete S.shadow[id]; });
+  // After a mark or undo that was given up the page does not know what the server did, so
+  // its own stack cannot be trusted: the server's `undo` replaces it. (Server truth
+  // already decides whether Undo is enabled; this decides WHICH player it names and takes.)
+  if (S.stackStaleSeq !== null && n > S.stackStaleSeq) {
+    S.stackStaleSeq = null;
+    var u = d.undo || {};
+    S.takenStack = (u.available === true && u.player_id != null)
+      ? [{ id: String(u.player_id), name: u.name || String(u.player_id), seq: n }]
+      : [];
+  }
+  applyState(d);
+  return true;
+}
+
+/* One HTTP request with a time limit that covers the answer's BODY as well as its headers
+   (the abort errors a body that never ends). `h.timedOut` says the limit ended it; `h.byPage`
+   says the page cancelled it itself to send a fresh one -- not a failure of the network. */
+function request(path, opts, ms) {
+  var h = { ctl: new AbortController(), timedOut: false, byPage: false, promise: null };
+  opts.signal = h.ctl.signal;
+  var timer = setTimeout(function () { h.timedOut = true; h.ctl.abort(); }, ms);
+  h.promise = fetch(path, opts).then(function (r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }).then(function (j) {
+    clearTimeout(timer);
+    return j;
+  }, function (err) {
+    clearTimeout(timer);
+    throw err;
+  });
+  return h;
+}
+
 /* ───────────────────────── network ─────────────────────────── */
 
-function poll() {
-  if (S.paused || S.inflight) return;
-  S.inflight = true;
-  fetch("/api/state", { headers: { "Accept": "application/json" }, cache: "no-store" })
-    .then(function (r) {
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      return r.json();
-    })
+/* `atOnce`: ask now, even when a poll is under way -- that one is aborted first, so there
+   are never two. The tick passes nothing and leaves a poll under way alone: it gives itself
+   up after POLL_TIMEOUT_MS and the next tick asks again. */
+function poll(atOnce) {
+  if (S.paused) return;
+  if (S.poll) {
+    if (!atOnce) return;
+    S.poll.byPage = true;
+    S.poll.ctl.abort();
+    S.poll = null;
+  }
+  var n = ++S.seq;
+  var h = request("/api/state", { headers: { "Accept": "application/json" }, cache: "no-store" },
+                  POLL_TIMEOUT_MS);
+  S.poll = h;
+  h.promise
     .then(function (j) {
-      S.fetchFail = 0;
-      S.lastFetchError = null;
-      applyState(j);
+      if (S.poll === h) S.poll = null;
+      acceptState(n, j);
     })
     .catch(function (err) {
+      if (S.poll === h) S.poll = null;
+      if (h.byPage) return;   // the page's own abort is not a failed poll
       S.fetchFail++;
-      S.lastFetchError = (err && err.message) ? err.message : String(err);
+      S.lastFetchError = h.timedOut
+        ? ("no answer in " + (POLL_TIMEOUT_MS / 1000) + " s")
+        : ((err && err.message) ? err.message : String(err));
       console.error("[audible] /api/state poll failed:", err);
       // never blank the board — only the connection surfaces change
       if (S.data) {
@@ -2280,19 +2394,38 @@ function poll() {
       }
       renderAlert();
       renderSync();
-    })
-    .then(function () { S.inflight = false; });
+    });
 }
 
 function post(path, id) {
-  return fetch(path, {
+  return request(path, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept": "application/json" },
     body: JSON.stringify({ player_id: String(id) })
-  }).then(function (r) {
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    return r.json();
-  });
+  }, ACTION_TIMEOUT_MS);
+}
+
+/* What the page says when a mark or undo got no answer. One sentence for both: the page
+   does not know what the server did, the next update will. */
+function givenUpMessage(what) {
+  return what + ": no answer in " + (ACTION_TIMEOUT_MS / 1000)
+    + " s. Not known whether the pick was recorded — the next update will tell.";
+}
+
+/* The note and the Undo label name the LATEST request, not the last answer to arrive. */
+function setNote(n, msg, err, long) {
+  if (n < S.noteSeq) return;
+  S.noteSeq = n;
+  S.actionMsg = msg;
+  S.actionErr = !!err;
+  S.actionLong = !!long;
+}
+
+/* Entries stay in the order the requests were SENT; one entry per player. */
+function stackAdd(entry) {
+  S.takenStack = S.takenStack.filter(function (e) { return e.id !== entry.id; });
+  S.takenStack.push(entry);
+  S.takenStack.sort(function (a, b) { return a.seq - b.seq; });
 }
 
 /* The pick is called out loud and you have seconds. Typing three letters and pressing
@@ -2337,6 +2470,7 @@ function markTaken(id, name) {
   if (id == null) return;
   if (S.complete) {
     S.actionMsg = "Draft complete — every pick has been made";
+    S.actionLong = false;
     S.actionErr = false;
     renderAction();
     return;
@@ -2347,63 +2481,82 @@ function markTaken(id, name) {
   // (double-click, or a fat-fingered double Enter) must not push two entries.
   var key = String(id);
   if (S.markPending[key]) return;
-  S.markPending[key] = true;
-  post("/api/taken", id).then(function (j) {
+  var n = ++S.seq;
+  var mine = !!S.myPick;   // what the button said when it was pressed, not when answered
+  S.markPending[key] = { seq: n };
+  markRows(key, setMarkLabel);
+  var h = post("/api/taken", id);
+  h.promise.then(function (j) {
     delete S.markPending[key];
-    S.takenStack.push({ id: String(id), name: label });
-    S.actionMsg = "Marked taken: " + label;
-    S.actionErr = false;
-    S.fetchFail = 0;
-    S.lastFetchError = null;
-    applyState(j);
+    stackAdd({ id: key, name: label, seq: n });
+    setNote(n, "Marked taken: " + label, false);
+    // The done style now means the server said yes.
+    markRows(key, function (rec) { flashMark(rec, mine); });
+    if (!acceptState(n, j)) {
+      // An answer to a later request is already applied, so this state is older than what
+      // the page shows -- but the server DID record him: he is not live, and the page asks
+      // again at once to see where things stand.
+      S.shadow[key] = n;
+      if (S.data) render(S.data);
+      poll(true);
+    }
   }).catch(function (err) {
     delete S.markPending[key];
+    markRows(key, setMarkLabel);
+    if (h.timedOut) {
+      console.error("[audible] mark taken got no answer:", label);
+      S.stackStaleSeq = Math.max(S.stackStaleSeq || 0, n);
+      setNote(n, givenUpMessage(label), true, true);
+      renderAction();
+      poll(true);
+      return;
+    }
     console.error("[audible] mark taken failed:", err);
-    S.actionMsg = "Mark taken failed: " + label;
-    S.actionErr = true;
+    setNote(n, "Mark taken failed: " + label, true);
     renderAction();
   });
 }
 
 function undoTaken() {
+  if (S.undoPending) return;   // one undo at a time: a second would take back the NEXT pick
   // Server truth again: after a reload the stack is empty but the pick is still undoable.
   var srvUndo = (S.data && S.data.undo) || {};
-  if (!S.takenStack.length && srvUndo.available === true) {
-    var who = srvUndo.name || "last pick";
+  var target;
+  if (S.takenStack.length) {
+    target = S.takenStack[S.takenStack.length - 1];
+  } else if (srvUndo.available === true) {
     // The id explicitly, not null: `post` stringifies, so a null would arrive as "null"
     // and match no pick. The payload already names the one that would be undone.
-    post("/api/taken/undo", srvUndo.player_id).then(function (j) {
-      S.actionMsg = "Undone: " + who;
-      S.actionErr = false;
-      S.fetchFail = 0;
-      S.lastFetchError = null;
-      applyState(j);
-    }).catch(function (err) {
-      console.error("[audible] undo failed:", err);
-      S.actionMsg = "Undo failed: " + who;
-      S.actionErr = true;
-      renderAction();
-    });
-    return;
-  }
-  if (!S.takenStack.length) {
+    target = { id: srvUndo.player_id, name: srvUndo.name || "last pick" };
+  } else {
     S.actionMsg = "Nothing to undo";
+    S.actionLong = false;
     S.actionErr = false;
     renderAction();
     return;
   }
-  var top = S.takenStack[S.takenStack.length - 1];
-  post("/api/taken/undo", top.id).then(function (j) {
-    S.takenStack.pop();
-    S.actionMsg = "Undone: " + top.name;
-    S.actionErr = false;
-    S.fetchFail = 0;
-    S.lastFetchError = null;
-    applyState(j);
+  var n = ++S.seq;
+  S.undoPending = { seq: n };
+  renderAction();
+  var h = post("/api/taken/undo", target.id);
+  h.promise.then(function (j) {
+    S.undoPending = null;
+    S.takenStack = S.takenStack.filter(function (e) { return e.id !== String(target.id); });
+    delete S.shadow[String(target.id)];
+    setNote(n, "Undone: " + target.name, false);
+    if (!acceptState(n, j)) poll(true);
   }).catch(function (err) {
+    S.undoPending = null;
+    if (h.timedOut) {
+      console.error("[audible] undo got no answer:", target.name);
+      S.stackStaleSeq = Math.max(S.stackStaleSeq || 0, n);
+      setNote(n, givenUpMessage("Undo of " + target.name), true, true);
+      renderAction();
+      poll(true);
+      return;
+    }
     console.error("[audible] undo failed:", err);
-    S.actionMsg = "Undo failed: " + top.name;
-    S.actionErr = true;
+    setNote(n, "Undo failed: " + target.name, true);
     renderAction();
   });
 }
@@ -2415,7 +2568,7 @@ function setPaused(on) {
   S.pausedAge = S.paused ? ageSeconds() : null;
   S.pausedPickSilence = S.paused ? pickSilenceSeconds() : null;
   // resuming: the frozen age readout is meaningless, go get real data now
-  if (!S.paused) poll();
+  if (!S.paused) poll(true);
   var b = $("pauseBtn");
   setText(b, S.paused ? "Resume updates" : "Pause updates");
   setAttr(b, "aria-pressed", S.paused ? "true" : "false");
@@ -2612,7 +2765,7 @@ $("q").addEventListener("input", function () {
 /* the age readout ticks on its own so the page can never look
    fresher than it is, even if polling has died completely */
 setInterval(renderSync, TICK_MS);
-setInterval(poll, POLL_MS);
+setInterval(function () { poll(); }, POLL_MS);
 buildTabs({});
 // The draft is typed, not clicked. Entry speed is the whole bottleneck on the night, so the
 // box is where the cursor starts -- no `/` to remember, no click to make. Ctrl+Z still

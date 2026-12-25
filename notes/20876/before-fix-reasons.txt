@@ -1,0 +1,15 @@
+test_a_poll_without_an_answer_is_given_up_and_updates_go_on[hang] | at line 326 | E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 12000ms exceeded.
+test_a_poll_without_an_answer_is_given_up_and_updates_go_on[hangbody] | at line 326 | E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 12000ms exceeded.
+test_resume_after_a_pause_asks_at_once_even_when_a_poll_hangs | at line 356 | E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 1500ms exceeded.
+test_a_mark_never_answered_says_so_and_can_be_retried | at line 385 | E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 1000ms exceeded.
+test_the_done_style_appears_only_after_the_answer | at line 430 | E   AssertionError: assert {'text': 'SEN...'done': False} == {'text': 'TAK... 'done': True}
+test_a_refused_mark_shows_the_red_note_and_no_done_style[422] | at line 450 | E   AssertionError: [{'text': 'TAKEN', 'done': False}, {'text': 'TAKEN', 'done': True}, {'text': 'TAKEN', 'done': False}]
+test_a_refused_mark_shows_the_red_note_and_no_done_style[500] | at line 450 | E   AssertionError: [{'text': 'TAKEN', 'done': False}, {'text': 'TAKEN', 'done': True}, {'text': 'TAKEN', 'done': False}]
+test_a_mark_whose_answer_is_lost_though_the_server_recorded_it | at line 463 | E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 10000ms exceeded.
+test_a_retry_after_a_lost_answer_records_nothing_twice | at line 483 | E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 10000ms exceeded.
+test_a_lost_mark_on_top_of_an_earlier_mark_never_undoes_the_earlier_player | at line 509 | E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 10000ms exceeded.
+test_a_lost_undo_on_top_of_an_earlier_mark_never_takes_back_the_wrong_player | at line 537 | E   AssertionError: assert {'present': T...: Player 002'} == {'present': T...': 'Undoing…'}
+test_c1_the_first_of_two_marks_answered_last_does_not_bring_the_second_back | at line 574 | E   AssertionError: B came back on the board: {'gone': True, 'back': True, 'samples': 139, 'stop': None}
+test_c3_a_poll_that_started_before_a_mark_does_not_bring_him_back | at line 592 | E   AssertionError: the marked player came back: {'gone': True, 'back': True, 'samples': 128, 'stop': None}
+test_a_poll_that_overtakes_a_mark_drops_the_marks_state_but_not_its_news | at line 623 | E   AssertionError: the page did not poll at once
+test_two_marks_answered_in_reverse_order_then_two_undos | at line 640 | E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 500ms exceeded.

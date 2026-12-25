@@ -1,0 +1,17 @@
+FFFFFFFFFFFFFFF                                                          [100%]
+=========================== short test summary info ============================
+FAILED tests/test_ui_network.py::test_a_poll_without_an_answer_is_given_up_and_updates_go_on[hang]
+FAILED tests/test_ui_network.py::test_a_poll_without_an_answer_is_given_up_and_updates_go_on[hangbody]
+FAILED tests/test_ui_network.py::test_resume_after_a_pause_asks_at_once_even_when_a_poll_hangs
+FAILED tests/test_ui_network.py::test_a_mark_never_answered_says_so_and_can_be_retried
+FAILED tests/test_ui_network.py::test_the_done_style_appears_only_after_the_answer
+FAILED tests/test_ui_network.py::test_a_refused_mark_shows_the_red_note_and_no_done_style[422]
+FAILED tests/test_ui_network.py::test_a_refused_mark_shows_the_red_note_and_no_done_style[500]
+FAILED tests/test_ui_network.py::test_a_mark_whose_answer_is_lost_though_the_server_recorded_it
+FAILED tests/test_ui_network.py::test_a_retry_after_a_lost_answer_records_nothing_twice
+FAILED tests/test_ui_network.py::test_a_lost_mark_on_top_of_an_earlier_mark_never_undoes_the_earlier_player
+FAILED tests/test_ui_network.py::test_a_lost_undo_on_top_of_an_earlier_mark_never_takes_back_the_wrong_player
+FAILED tests/test_ui_network.py::test_c1_the_first_of_two_marks_answered_last_does_not_bring_the_second_back
+FAILED tests/test_ui_network.py::test_c3_a_poll_that_started_before_a_mark_does_not_bring_him_back
+FAILED tests/test_ui_network.py::test_a_poll_that_overtakes_a_mark_drops_the_marks_state_but_not_its_news
+FAILED tests/test_ui_network.py::test_two_marks_answered_in_reverse_order_then_two_undos
