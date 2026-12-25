@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 from typing import Any
 
 import pytest
@@ -67,21 +68,65 @@ def test_seats_are_ranked_by_realized_points_of_who_they_drafted() -> None:
     assert by_team[3].points == 20.0 and by_team[3].draft_rank == 3
 
 
-def test_a_player_with_no_realized_total_is_counted_not_zeroed() -> None:
-    """Treating him as a zero would silently punish whoever drafted him."""
-    picks, actuals = _season({1: [100.0], 2: [50.0]})
+def test_a_player_with_no_realized_total_counts_as_zero_and_is_listed_unscored() -> None:
+    """He adds nothing to his seat's total -- the same as a zero, which is right for a report
+    on what a draft brought in -- and the unscored count says how many such picks there were."""
+    picks, actuals = _season({1: [100.0], 2: [50.0], 3: [60.0]})
     picks.append({"overall": 99, "round": 2, "team_id": 1, "player_id": "ghost"})
-    owners = {1: "o1", 2: "o2"}
-    report = build_report(
-        _Adapter({2024: picks}, {2024: actuals}, {2024: _standing_rows([1, 2], owners)}),
-        None, seasons=(2024,),
-    )
+    owners = {1: "o1", 2: "o2", 3: "o3"}
+    rows = _standing_rows([1, 2, 3], owners)
 
-    assert report.unscored_picks == 1
-    assert report.total_picks == 3
-    seat = next(s for s in report.seat_seasons if s.team_id == 1)
+    def report(extra: dict[str, float]) -> Any:
+        return build_report(
+            _Adapter({2024: picks}, {2024: actuals | extra}, {2024: rows}), None, seasons=(2024,)
+        )
+
+    absent, zero = report({}), report({"ghost": 0.0})
+    assert absent.unscored_picks == 1 and zero.unscored_picks == 0
+    assert absent.total_picks == 4
+    seat = next(s for s in absent.seat_seasons if s.team_id == 1)
     assert seat.points == 100.0
     assert seat.drafted == 2 and seat.scored == 1
+    # skipping him is a zero: totals and ranks are the same either way
+    key = lambda r: [(s.team_id, s.points, s.draft_rank) for s in r.seat_seasons]  # noqa: E731
+    assert key(absent) == key(zero)
+
+
+def test_a_seat_with_no_scored_pick_is_left_out_of_the_ranking() -> None:
+    picks, actuals = _season({1: [100.0], 2: [50.0], 3: [60.0]})
+    del actuals["3-0"]
+    owners = {1: "o1", 2: "o2", 3: "o3"}
+    report = build_report(
+        _Adapter({2024: picks}, {2024: actuals}, {2024: _standing_rows([1, 2, 3], owners)}),
+        None, seasons=(2024,),
+    )
+    assert report.unscored_picks == 1
+    assert sorted((s.team_id, s.draft_rank) for s in report.seat_seasons) == [(1, 1), (2, 2)]
+
+
+def test_the_printed_coverage_line_says_an_unscored_pick_counts_as_zero(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from audible import cli
+    from audible.adapters.espn import EspnAdapter
+
+    picks, actuals = _season({1: [100.0, 5.0], 2: [50.0, 5.0], 3: [60.0, 5.0], 4: [70.0, 5.0]})
+    picks.append({"overall": 99, "round": 3, "team_id": 1, "player_id": "ghost"})
+    owners = {1: "o1", 2: "o2", 3: "o3", 4: "o4"}
+    fake = _Adapter(
+        {s: picks for s in range(2000, 2100)}, {s: actuals for s in range(2000, 2100)},
+        {s: _standing_rows([1, 2, 3, 4], owners) for s in range(2000, 2100)},
+    )
+    monkeypatch.setattr(type(fake), "__enter__", lambda self: self, raising=False)
+    monkeypatch.setattr(type(fake), "__exit__", lambda self, *a: None, raising=False)
+    monkeypatch.setattr(EspnAdapter, "for_league", classmethod(lambda cls, cfg: fake))
+
+    cli.cmd_draft_quality(argparse.Namespace(league="espn_davis_drive"))
+    out = capsys.readouterr().out
+    line = next(ln for ln in out.splitlines() if "unscored" in ln)
+    assert "counted not zeroed" not in out
+    assert "counts as zero in its seat's total" in line
+    assert "a seat with no scored pick is left out of the ranking" in line
 
 
 def test_identity_follows_the_owner_not_the_team_id() -> None:

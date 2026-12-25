@@ -132,8 +132,10 @@ def build_report(
             drafted[team_id] = drafted.get(team_id, 0) + 1
             realized = actuals.get(str(pick["player_id"]))
             if realized is None:
-                # A drafted player ESPN has no season total for -- counted, never treated
-                # as a zero, which would silently punish whoever drafted him.
+                # A drafted player ESPN has no season total for adds nothing to his seat's
+                # total, which is the same as a zero -- right for a report on what a draft
+                # brought in. He is counted as unscored so coverage shows how many there were.
+                # A seat with no scored pick gets no total and so is left out of the ranking.
                 unscored += 1
                 continue
             scored[team_id] = scored.get(team_id, 0) + 1

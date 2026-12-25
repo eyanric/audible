@@ -275,9 +275,9 @@ re-measured since, and League A's config has changed since (2026-12-08):
 | `espn_danger_zone` | `adp_ppr` | board 127 vs adp 93 = **-3.4** | board 116 vs adp 88 = **-2.8** |
 | `espn_green_hope` | `adp_std` | board 98 vs adp 121 = **+2.9** | board 92 vs adp 123 = **+3.9** |
 
-Green Hope was then re-measured against the pinned board on the same day: its market prices the first K at
-109.5 and the first DEF at 110.1 against board ranks 102 and 94, so the "121 and 123" above do not
-reproduce and there is no meaningful read-past delta to act on there. Specialists never enter the bench
+Green Hope was then re-measured against the pinned board on the same day, by the method above: the first K is
+board rank 102 against ADP rank 121 (+2.4 rounds), and the first DEF board rank 94 against ADP rank 123
+(+3.6 rounds); 109.5 and 110.1 are the ADP values of those two players, not ranks. Specialists never enter the bench
 allocation (`_startable_slots(config, pos) >= 2` gates them out), so `replacement_bench_slots` cannot fix
 a League-A-shaped inflation; it is 0 for League A on purpose (`leagues/sleeper_boyfun.toml`: superflex
 doubles QB demand and a demand-weighted bench runs QB off the end of real supply).

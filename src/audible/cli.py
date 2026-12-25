@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -642,7 +643,8 @@ def cmd_draft_quality(args: argparse.Namespace) -> int:
 
     print(f"  seasons: {', '.join(str(s) for s in report.seasons)}")
     print(f"  {report.total_picks} picks, {report.coverage:.1%} with a realized season total "
-          f"({report.unscored_picks} unscored, counted not zeroed)")
+          f"({report.unscored_picks} unscored: each counts as zero in its seat's total; "
+          "a seat with no scored pick is left out of the ranking)")
     print("  points = sum of realized points of everyone the seat DRAFTED, that season's scoring")
     print("  ignores waivers, trades and start/sit -- it measures the draft, not the season\n")
 
@@ -874,6 +876,7 @@ def _mm(m: object) -> str:
 
 def cmd_backtest(args: argparse.Namespace) -> int:
     from .backtest import run_fold
+    from .idp import STICKINESS_SEASONS
 
     cfg = _load(args.league)
     print(f"Backtest fold {args.prior}->{args.cur}  [{cfg.key}] {cfg.name}")
@@ -889,22 +892,37 @@ def cmd_backtest(args: argparse.Namespace) -> int:
 
     idp = [p for p in ("DL", "LB", "DB") if p in fr.per_position]
     if idp:
+        in_sample = fr.cur_season in STICKINESS_SEASONS
         print("\nIDP gate (tackle model must beat BOTH baseline + consensus OOS to rank on it):")
+        if in_sample:
+            first, last = STICKINESS_SEASONS[0], STICKINESS_SEASONS[-1]
+            print(f"  IN-SAMPLE: the model's weights were measured on {first}-{last}, which "
+                  f"includes {fr.cur_season};")
+            print("  its figures below are not out-of-sample, so there is no verdict.")
         for pos in idp:
             by = {m.method: m for m in fr.per_position[pos]}
             if "model" not in by:
                 continue
             mdl, base, cons = by["model"], by["baseline"], by["consensus"]
             clears = mdl.spearman > cons.spearman and mdl.spearman > base.spearman
+            verdict = (
+                "in-sample, no verdict" if in_sample else "MODEL" if clears else "stay consensus"
+            )
             print(f"  {pos}: model {mdl.spearman:+.3f}  consensus {cons.spearman:+.3f}  "
-                  f"baseline {base.spearman:+.3f}  -> {'MODEL' if clears else 'stay consensus'}")
+                  f"baseline {base.spearman:+.3f}  -> {verdict}")
 
     mt, mf, edge, nt, nf = fr.value_edge_scarcity
     vmt, vmf, vedge, vnt, vnf = fr.value_edge_vorp
     print(f"\nValue layer (on consensus; ADP top {args.market}; targets vs fades, mean actual):")
     print(f"  scarcity/VONA (§6): {mt:6.1f} (n={nt}) vs {mf:6.1f} (n={nf})  edge {edge:+.1f}")
     print(f"  raw VORP:           {vmt:6.1f} (n={vnt}) vs {vmf:6.1f} (n={vnf})  edge {vedge:+.1f}")
-    print(f"  -> better value metric this fold: {'scarcity/VONA' if edge > vedge else 'raw VORP'}")
+    if math.isnan(edge) or math.isnan(vedge):
+        better = "undefined (no targets or no fades)"
+    elif edge == vedge:
+        better = "tie"
+    else:
+        better = "scarcity/VONA" if edge > vedge else "raw VORP"
+    print(f"  -> better value metric this fold: {better}")
 
     m = fr.mobile_qb
     if int(m.get("n", 0)) >= 3:
