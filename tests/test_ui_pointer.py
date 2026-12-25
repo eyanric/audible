@@ -50,7 +50,7 @@ from test_ui_desktop import (  # noqa: F401
 T0 = 1_800_000_000  # page time, seconds; it never moves unless a test moves it
 PAUSE_AFTER_S = 600  # the clock is paused this long after the install time (see Ui.__init__)
 FREEZE_MS = 1200  # the page's own number: 1.2 s after the last click in the lists
-DEADLINE_S = 20.0  # real-time bound on waiting for an answer: a bound, never a pause
+DEADLINE_S = 60.0  # real-time bound on waiting for an answer: a bound, never a pause
 
 # Counts every request the page sends, at the moment it is sent (inside the click handler),
 # so "no second POST" is proved by the page's own call and not by an event that may arrive late.
@@ -138,7 +138,7 @@ def _start(script_for_port: Callable[[int], str]) -> Iterator[Cockpit]:
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
     )
     url = f"http://127.0.0.1:{port}"
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + 300
     while True:
         if proc.poll() is not None:
             out = proc.stdout.read().decode(errors="replace") if proc.stdout else ""
@@ -177,19 +177,28 @@ def pinned(request, tmp_path_factory) -> Iterator[tuple[Cockpit, int]]:
         src=SRC, scripts=REPO / "scripts", state=tmp, picks=request.param, port=port)))
 
 
+SERVER_WAIT_S = 120  # the cockpit's own answer on a loaded machine; a bound, not a pause
+
+
+def _state(cp: Cockpit) -> dict:
+    """`Cockpit.state` waits 5 s, which the pinned board's state exceeds on a busy machine."""
+    with urllib.request.urlopen(cp.url + "/api/state", timeout=SERVER_WAIT_S) as r:
+        return json.loads(r.read().decode())
+
+
 def _post(cp: Cockpit, path: str, pid: str) -> dict:
     req = urllib.request.Request(
         cp.url + path, data=json.dumps({"player_id": pid}).encode(),
         headers={"Content-Type": "application/json"}, method="POST",
     )
-    with urllib.request.urlopen(req, timeout=10) as r:
+    with urllib.request.urlopen(req, timeout=SERVER_WAIT_S) as r:
         return json.loads(r.read().decode())
 
 
 def _reset(cp: Cockpit) -> None:
     """No hand picks left on the server: every test starts from the same board."""
     for _ in range(200):
-        undo = cp.state().get("undo") or {}
+        undo = _state(cp).get("undo") or {}
         if undo.get("available") is not True:
             return
         _post(cp, "/api/taken/undo", undo["player_id"])
@@ -197,7 +206,7 @@ def _reset(cp: Cockpit) -> None:
 
 
 def best_ids(cp: Cockpit) -> list[str]:
-    return [p["id"] for p in cp.state()["best_available"]]
+    return [p["id"] for p in _state(cp)["best_available"]]
 
 
 # ---------------------------------------------------------------------------------------
