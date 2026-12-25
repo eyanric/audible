@@ -18,9 +18,11 @@ from __future__ import annotations
 import json
 import logging
 import random
+import re
 import threading
 import time
 from collections.abc import Sequence
+from contextlib import nullcontext, suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -34,6 +36,10 @@ from .sync import DraftSync, DraftUpdate, build_sync
 from .usage import UsageTable, load_usage
 
 log = logging.getLogger("audible.cockpit")
+
+# A state file written before it named its season is 2026's: that is the only season a cockpit
+# wrote one for.
+LEGACY_STATE_SEASON = 2026
 
 POLL_INTERVAL_S = 5.0
 STALE_AFTER_S = 10.0
@@ -205,6 +211,11 @@ class DraftSession:
     slot_source: str = SOURCE_UNRESOLVED
     user_id: str | None = None
     roster_id: int | None = None
+    # Whose file this is. The league key does not change between years, so without these a
+    # 2026 file is indistinguishable from a 2027 one. None only on a file written before the
+    # fields existed (see LEGACY_STATE_SEASON).
+    season: int | None = None
+    league_id: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -216,6 +227,7 @@ class DraftSession:
             "first_seen_by_player": self.first_seen_by_player,
             "slot": self.slot, "slot_source": self.slot_source,
             "user_id": self.user_id, "roster_id": self.roster_id,
+            "season": self.season, "league_id": self.league_id,
         }
 
     @classmethod
@@ -243,6 +255,9 @@ class DraftSession:
         session.slot_source = data.get("slot_source", SOURCE_UNRESOLVED)
         session.user_id = data.get("user_id")
         session.roster_id = data.get("roster_id")
+        season, league_id = data.get("season"), data.get("league_id")
+        session.season = int(season) if season is not None else None
+        session.league_id = str(league_id) if league_id is not None else None
         return session
 
     def effective_picks(self) -> list[Pick]:
@@ -296,11 +311,15 @@ class CockpitService:
         # move a player. Empty until warmed, and an empty table is a blank column, not an error.
         self.usage: UsageTable = UsageTable()
         self.health = SyncHealth()
-        self.session = DraftSession(league_key=config.key, draft_id=draft_id)
-        if config.draft_rounds is not None:
-            self.session.rounds = config.draft_rounds
+        self.session = self._fresh_session(draft_id)
+        # The draft id restored from a file when none was given at the start, until the first
+        # successful poll has asked the league which draft is its own. See `restore`.
+        self._unverified_draft_id: str | None = None
 
         self._lock = threading.RLock()
+        # One writer of the state file at a time: snapshot, write and replace. Always taken
+        # BEFORE `_lock` when both are needed, and never held while waiting for the feed.
+        self._save_lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         # The platform seam. Injected in tests; built from the config's platform at start().
@@ -313,22 +332,82 @@ class CockpitService:
     def _state_path(self) -> Path:
         return self._state_dir / f"draft-state-{self.config.key}.json"
 
-    def save(self) -> None:
+    def _fresh_session(self, draft_id: str | None) -> DraftSession:
+        """An empty session for this config: its rounds, its season, its league."""
+        session = DraftSession(
+            league_key=self.config.key, draft_id=draft_id,
+            season=self.config.season, league_id=self.config.league_id,
+        )
+        if self.config.draft_rounds is not None:
+            session.rounds = self.config.draft_rounds
+        return session
+
+    def save(self) -> bool:
+        """Write the session to disk. Never raises: True if the file is now the newest snapshot.
+
+        A save that fails (a full disk) is logged as an error and nothing more. By the time a
+        caller saves, the hand pick, the undo or the poll has already been applied to the
+        session, so reporting the disk's trouble as the operation's would turn a done thing
+        into a "failed" one on the page. The next poll saves again anyway.
+
+        Snapshot, write and replace are ONE unit under `_save_lock`: two callers used to share
+        one temporary file, and the loser of the race raised after its work was done, or left
+        the older text in the file the winner had already renamed into place. Taking the
+        snapshot inside the lock is what makes the file on disk the newest one. The lock is
+        never held while waiting for the feed, so a slow feed cannot stall a hand pick.
+        """
         tmp = self._state_path.with_suffix(".tmp")
-        blob = self.session.to_json()
-        # The silence clocks ride along with the session. Without this a cockpit restarted
-        # mid-draft forgets how long the feed has been quiet and starts a fresh 180s blind
-        # window -- measured: a crash-restart every two minutes against a completely dead
-        # feed never published more than 115s of silence and never once warned. They are
-        # wall-clock, so carrying them forward is what makes a 20-minute outage still read
-        # as 20 minutes on the other side of a restart.
-        blob["health"] = {
-            "last_pick_change": self.health.last_pick_change,
-            "drafting_since": self.health.drafting_since,
-        }
-        with tmp.open("w", encoding="utf-8") as fh:
-            json.dump(blob, fh)
-        tmp.replace(self._state_path)  # atomic: a crash mid-write must not corrupt the session
+        try:
+            with self._save_lock:
+                with self._lock:
+                    blob = self.session.to_json()
+                    # The silence clocks ride along with the session. Without this a cockpit
+                    # restarted mid-draft forgets how long the feed has been quiet and starts
+                    # a fresh 180s blind window -- measured: a crash-restart every two minutes
+                    # against a completely dead feed never published more than 115s of silence
+                    # and never once warned. They are wall-clock, so carrying them forward is
+                    # what makes a 20-minute outage still read as 20 minutes on the other side
+                    # of a restart.
+                    blob["health"] = {
+                        "last_pick_change": self.health.last_pick_change,
+                        "drafting_since": self.health.drafting_since,
+                    }
+                try:
+                    with tmp.open("w", encoding="utf-8") as fh:
+                        json.dump(blob, fh)
+                    tmp.replace(self._state_path)  # atomic: a crash mid-write cannot tear it
+                except BaseException:
+                    with suppress(OSError):
+                        tmp.unlink(missing_ok=True)
+                    raise
+            return True
+        except Exception as exc:  # noqa: BLE001 -- see the docstring: a save never raises
+            log.error("could not save draft state to %s: %s: %s",
+                      self._state_path, type(exc).__name__, exc)
+            return False
+
+    def _set_aside(self, season: int, draft_id: str | None) -> Path | None:
+        """Move the state file beside itself, named for its season and draft; never over a file.
+
+        The next save would otherwise overwrite the only record of that draft. The caller holds
+        `_save_lock` (or is the only thread there is, at startup).
+        """
+        path = self._state_path
+        # The draft id comes from a file and from a platform; it must not be able to name a
+        # path outside the state folder.
+        safe = re.sub(r"[^A-Za-z0-9_-]", "_", str(draft_id) if draft_id else "none")[:64]
+        base = f"draft-state-{self.config.key}.aside-{season}-{safe}"
+        target = path.with_name(f"{base}.json")
+        n = 1
+        while target.exists():
+            n += 1
+            target = path.with_name(f"{base}-{n}.json")
+        try:
+            path.rename(target)
+        except OSError as exc:
+            log.error("could not set aside draft state %s as %s: %s", path, target, exc)
+            return None
+        return target
 
     def restore(self) -> bool:
         path = self._state_path
@@ -343,9 +422,43 @@ class CockpitService:
             return False
         if restored.league_key != self.config.key:
             return False
-        keep_id = self.session.draft_id or restored.draft_id
+
+        # WHOSE FILE IS IT. The key does not change between years, so a 2026 file met a 2027
+        # start and put the cockpit back on last year's draft, picks and seat. A file that
+        # does not name its season predates the field and is 2026's; its league id was never
+        # written, so there is nothing to compare.
+        file_season = restored.season if restored.season is not None else LEGACY_STATE_SEASON
+        differs = []
+        if file_season != self.config.season:
+            differs.append(f"season {file_season} in the file, {self.config.season} in the config")
+        if restored.league_id is not None and restored.league_id != self.config.league_id:
+            differs.append(f"league id {restored.league_id} in the file, "
+                           f"{self.config.league_id} in the config")
+        given = self.session.draft_id
+        if not differs and given is not None and restored.draft_id not in (None, given):
+            # WHICH DRAFT, when the operator said: a --draft-id wins, and a file that names
+            # another draft is that draft's. A file with no id yet (nothing had synced, every
+            # pick by hand) is unknown rather than another draft, and is kept.
+            differs.append(f"draft {restored.draft_id} in the file, {given} given at the start")
+        if differs:
+            with self._save_lock:
+                aside = self._set_aside(file_season, restored.draft_id)
+            log.warning("refusing draft state %s (%s); set aside as %s, starting empty",
+                        path, "; ".join(differs),
+                        aside.name if aside else "nothing (rename failed)")
+            return False
+
         self.session = restored
-        self.session.draft_id = keep_id
+        self.session.season, self.session.league_id = self.config.season, self.config.league_id
+        if given is not None:
+            self.session.draft_id = given
+        elif restored.draft_id is not None:
+            # SHOWN AT ONCE, NOT TRUSTED. A restart in the middle of a draft with the network
+            # down must still show its picks, but a restored id that names an old draft (a
+            # rehearsal, a finished draft) would otherwise be polled forever: Sleeper only
+            # re-discovers when the id is missing or raises, and an old draft does not raise.
+            # The first poll that succeeds asks the league (`_settle_restored_draft`).
+            self._unverified_draft_id = restored.draft_id
         health = blob.get("health") or {}
         for field_name in ("last_pick_change", "drafting_since"):
             value = health.get(field_name)
@@ -353,6 +466,31 @@ class CockpitService:
                 setattr(self.health, field_name, float(value))
         log.info("restored %d picks from %s", len(self.session.picks), path)
         return True
+
+    def _settle_restored_draft(self, update: DraftUpdate) -> None:
+        """The league has answered: is the restored session its draft? Caller holds both locks.
+
+        Same id, or an id the file never had: nothing changes -- picks, hand picks, seat and
+        silence clocks stay. Another id: the restored session is set aside and the new draft
+        starts empty, BEFORE the update is applied, so nothing of the old one (a seat frozen
+        at last draft's slot, a silence clock that has been running since last week) can
+        outlive it. ESPN reports its league id as the draft id, so it always matches.
+        """
+        restored, self._unverified_draft_id = self._unverified_draft_id, None
+        if restored is None or update.draft_id is None or update.draft_id == restored:
+            return
+        old = self.session
+        aside = self._set_aside(
+            old.season if old.season is not None else LEGACY_STATE_SEASON, restored
+        )
+        log.warning(
+            "the restored draft %s is not the league's draft %s; set aside as %s, starting empty",
+            restored, update.draft_id, aside.name if aside else "nothing (rename failed)",
+        )
+        self.session = self._fresh_session(None)
+        self.health.last_pick_change = None
+        self.health.drafting_since = None
+        self.health.paused = False
 
     # --- board -------------------------------------------------------------
     def warm_board(self) -> None:
@@ -509,20 +647,31 @@ class CockpitService:
             return False
         try:
             with self._lock:
+                # A draft id restored from a file is not asked for: the league is, so a file
+                # from another draft cannot pin this one. The seat is re-read for the same
+                # reason -- a new draft has not given it yet.
+                verifying = self._unverified_draft_id is not None
+                draft_id = None if verifying else self.session.draft_id
                 want_meta = (
-                    self.session.draft_id is None
+                    draft_id is None
                     or self.health.poll_count % 12 == 0  # ~once a minute
                     or self.session.slot is None
                 )
                 # Sleeper's draft_order is immutable once the draft opens, so that answer
                 # sticks and the two requests behind it stop being made. ESPN ignores this --
                 # its whole draft rides one response, so re-resolving costs nothing.
-                slot_locked = self.session.slot_source == SOURCE_DRAFT_ORDER
-                draft_id = self.session.draft_id
+                slot_locked = (
+                    not verifying and self.session.slot_source == SOURCE_DRAFT_ORDER
+                )
 
             update = sync.poll(draft_id, want_meta=want_meta, slot_locked=slot_locked)
 
-            with self._lock:
+            # Setting a session aside renames the state file, which only the save lock may do;
+            # it is taken first, as `save` does, and only while a restored id awaits its answer.
+            guard = self._save_lock if self._unverified_draft_id is not None else nullcontext()
+            with guard, self._lock:
+                if self._unverified_draft_id is not None:
+                    self._settle_restored_draft(update)
                 self._apply(update)
                 self.health.last_success = time.time()
                 self.health.last_error = None

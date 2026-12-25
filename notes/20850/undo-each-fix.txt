@@ -1,0 +1,23 @@
+red              no save lock at all: test_a_poll_and_a_hand_pick_at_once_both_succeed, test_the_snapshot_is_taken_after_the_save_lock_is_wo
+red              save raises: test_a_save_that_fails_is_logged_and_never_raised
+red              failed save leaves its tmp: test_a_save_that_fails_is_logged_and_never_raised
+red              season/league not stored: test_the_file_names_its_season_and_its_league, test_a_file_from_another_season_is_refused_and_set
+red              season not compared: test_a_file_without_season_counts_as_2026_and_its_league_id_is_not_compared
+red              league id not compared: test_a_file_from_another_league_id_is_refused
+red              legacy file not counted as 2026: test_a_file_without_season_counts_as_2026_and_its_league_id_is_not_compared
+red              legacy league id compared: test_a_file_without_season_counts_as_2026_and_its_league_id_is_not_compared, test_a_restored_leg
+red              refused file deleted not set aside: test_a_file_from_another_season_is_refused_and_set_aside, test_a_file_from_another_leag
+red              aside may overwrite: test_a_set_aside_never_replaces_an_earlier_one
+red              aside name not sanitised: test_a_draft_id_cannot_walk_the_aside_out_of_the_state_folder
+red              given id mismatch ignored: test_a_given_draft_id_wins_and_a_file_for_another_draft_is_set_aside
+red              restored None id treated as another draft: test_a_restored_id_of_none_is_unknown_not_another_draft[night], test_an_espn_res
+red              accepted file not re-stamped: test_a_restored_legacy_file_is_saved_back_with_its_season_and_league
+red              restored id trusted by poll: test_restored_picks_show_at_once_but_the_first_poll_asks_the_league, test_a_failed_discovery_k
+red              seat stays locked on first poll: test_restored_picks_show_at_once_but_the_first_poll_asks_the_league
+red              verification never ends before poll success: test_restored_picks_show_at_once_but_the_first_poll_asks_the_league, test_anot
+red              another draft does not reset session: test_another_draft_replaces_the_restored_session, test_the_new_draft_is_applied_to_an
+red              silence clocks kept: test_another_draft_replaces_the_restored_session, test_the_new_draft_is_applied_to_an_empty_session
+red              old session not set aside on new draft: test_another_draft_replaces_the_restored_session, test_a_rehearsal_file_does_not_pi
+red              restored id trusted for sleeper (never verified): test_restored_picks_show_at_once_but_the_first_poll_asks_the_league, test
+red              fresh session ignores configured rounds: test_a_given_draft_id_wins_and_a_file_for_another_draft_is_set_aside, test_another
+red              snapshot taken before the save lock (write still locked): test_the_snapshot_is_taken_after_the_save_lock_is_won
