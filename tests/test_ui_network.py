@@ -456,7 +456,7 @@ def test_a_mark_never_answered_says_so_and_can_be_retried(tab: Tab) -> None:
 def test_the_done_style_appears_only_after_the_answer(tab: Tab) -> None:
     page = tab.page
     ticks(page, False)
-    victim = board_names(page)[0]
+    victim, victim_id = board_names(page)[0], row_id(page, 1)
     add_rule(page, url="/api/taken", method="POST", after=900, once=True)
     watch_button(page, 1)
     click_row_button(page, 1)
@@ -466,6 +466,8 @@ def test_the_done_style_appears_only_after_the_answer(tab: Tab) -> None:
     wait_note(page, "Marked taken", timeout_ms=3_000)
     seen = button_seen(page)
     assert any(s["done"] and s["text"] == "TAKEN" for s in seen), seen
+    # a mark made with the pointer holds the screen: he leaves 1.2 s after the click, not at once
+    wait_gone(page, victim_id, 5_000)
     assert victim not in board_names(page)
 
 
@@ -531,6 +533,7 @@ def test_a_lost_mark_on_top_of_an_earlier_mark_never_undoes_the_earlier_player(t
     a_name, a_id = board_names(page)[0], row_id(page, 1)
     click_row_button(page, 1)
     wait_undo_label(page, f"Undo: {a_name}")
+    wait_gone(page, a_id, 5_000)  # a pointer mark holds the screen: he leaves 1.2 s after the click
     b_name, b_id = board_names(page)[0], row_id(page, 1)
     add_rule(page, url="/api/taken", method="POST", mode="lose", pid=b_id, once=True)
     click_row_button(page, 1)
@@ -551,6 +554,7 @@ def test_a_lost_undo_on_top_of_an_earlier_mark_never_takes_back_the_wrong_player
     a_name, a_id = board_names(page)[0], row_id(page, 1)
     click_row_button(page, 1)
     wait_undo_label(page, f"Undo: {a_name}")
+    wait_gone(page, a_id, 5_000)  # a pointer mark holds the screen: he leaves 1.2 s after the click
     b_name, b_id = board_names(page)[0], row_id(page, 1)
     click_row_button(page, 1)
     wait_undo_label(page, f"Undo: {b_name}")
@@ -642,7 +646,13 @@ def test_a_poll_that_overtakes_a_mark_drops_the_marks_state_but_not_its_news(tab
         timeout=3_000,
     )
     assert undo_state(page)["label"] == f"Undo: {victim}"
-    assert not on_board(page, pid), "a player whose mark was answered 2xx is shown as live"
+    # a pointer mark holds the screen: he stands there (dead, in the done style) and leaves
+    # 1.2 s after the click -- never back to a live row from the poll's older state
+    assert page.evaluate(
+        "id => { const b = document.querySelector('tr.prow[data-id=\"' + id + '\"] button.mark');"
+        " return !b || b.classList.contains('is-done'); }", pid
+    ), "a player whose mark was answered 2xx is shown as live"
+    wait_gone(page, pid, 5_000)
     page.wait_for_timeout(300)
     assert len(polls(page)) == n_polls + 1, "the page did not poll at once"
     page.wait_for_timeout(1_800)  # the held poll lands: still gone
