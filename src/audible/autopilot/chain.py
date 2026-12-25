@@ -134,7 +134,9 @@ class LeftOut:
 class ChainPlan:
     drop: ChainDrop | None
     links: tuple[ChainLink, ...]
-    land_chance: float  # 1 - product(gone_chance of each link); 0.0 for no links
+    # chance at least one link is still there when Eric's turn comes:
+    # 1 - product(gone_chance of each link); 0.0 for no links
+    land_chance: float
     cutoff_ms: int | None  # earliest link cutoff; None when a link has no date (post no card)
     droppables: tuple[RosterEntry, ...]
     left_out: tuple[LeftOut, ...]
@@ -314,10 +316,12 @@ class _Scored:
 
 
 def _land(gone: Sequence[float]) -> float:
-    stay = 1.0
+    """The chance that at least one link is still there: every link must be gone for the chain
+    to fail, so 1 - product(gone chance), 4 places. 0.0 for no links."""
+    all_gone = 1.0
     for g in gone:
-        stay *= 1.0 - g
-    return round(1.0 - stay, 4)
+        all_gone *= g
+    return round(1.0 - all_gone, 4)
 
 
 def build_chain(
@@ -332,6 +336,7 @@ def build_chain(
     factors: Mapping[int, float | FactorLike] | None = None,
     drop_id: int | None = None,
     excluded: frozenset[int] = frozenset(),
+    depth_rule: bool = True,
 ) -> ChainPlan:
     """The one chain for this league this week: ranked WAIVERS adds sharing one drop.
 
@@ -340,7 +345,8 @@ def build_chain(
     first gain. With *drop_id* (Eric's dropdown pick, which must be in
     :func:`droppable_players`) exactly that player is the drop, and every add that no longer
     fits is reported in ``left_out`` with a reason. *excluded* are ids already used by filed
-    claims.
+    claims. *depth_rule* False skips the ``LAND_TARGET`` cut (``CHAIN_MAX`` stays): for a chain
+    Eric already approved, where no team is "ahead" and every add must keep its place.
     """
     if not weeks:
         raise ValueError("weeks must name at least this week")
@@ -402,16 +408,19 @@ def build_chain(
                 reason = f"under {MIN_WAIVER_GAIN / 100:.1f} pts with {chosen.name}"
             left_out.append(LeftOut(c.add.player_id, c.add.name, reason))
     else:
-        lowest: dict[int, RosterEntry] = {}
+        # Per position the lowest by the weighted score the gain is computed from (a player
+        # without one is skipped); ties go to this week's points, then the player id.
+        lowest: dict[int, tuple[tuple[int, int, int], RosterEntry, int]] = {}
         for e in droppables:
-            cur = lowest.get(e.position_id)
-            if cur is None or _this_week_key(e) < _this_week_key(cur):
-                lowest[e.position_id] = e
-        best_key: tuple[int, int] | None = None
-        for e in lowest.values():
             d = drop_value(e)
             if d is None:
                 continue
+            key = (d, *_this_week_key(e))
+            cur = lowest.get(e.position_id)
+            if cur is None or key < cur[0]:
+                lowest[e.position_id] = (key, e, d)
+        best_key: tuple[int, int] | None = None
+        for _, e, d in lowest.values():
             rows = chain_for(e, d)
             if not rows:
                 continue
@@ -435,7 +444,7 @@ def build_chain(
     gones: list[float] = []
     for i, (gain, c) in enumerate(chain):
         land = _land(gones)
-        if len(links) >= MIN_LINKS and land >= LAND_TARGET:
+        if depth_rule and len(links) >= MIN_LINKS and land >= LAND_TARGET:
             reason = f"not needed: chain lands {land:.2f}"
         elif len(links) >= CHAIN_MAX:
             reason = "chain full"

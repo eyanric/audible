@@ -158,8 +158,10 @@ def role_factor(
     factor per add.
 
     Limitation: ``depth_chart_slots_frame`` gives each player's own latest row, not one
-    snapshot, so a player who was cut or traded can keep an old team or rank. The factor can
-    miss or misfire, which is why it is small (a guess) and logged.
+    snapshot, so a player who was cut or traded can keep an old team or rank in ``ahead``.
+    ``waiver_inputs.gather`` drops every player whose ESPN ``proTeamId`` is not the add's, so
+    that case no longer reaches here; what is left is a stale RANK on the right team, and the
+    factor can still miss, which is why it is small (a guess) and logged.
     """
     if not ahead:
         return RoleFactor(1.0, "no depth data", None, None)

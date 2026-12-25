@@ -18,6 +18,10 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 - Autopilot STOP is read again before each write of a pass: a STOP written during a lineup pass stops the next league's lineup write (its notice says `not made`), and one written between the claims of a chain stops the rest of the chain (the card ends `Filed N of M claims (pending); the rest not filed: writes are stopped`, or `Not filed: writes are stopped` when none was filed) (season-end review F1)
 - Autopilot writes nothing for a scoring period after 17 (`LAST_SCORING_PERIOD`, shared by the lineup run and the waiver service): no lineup write, no week-18 waiver card or claim, a week-17 card left open is still expired and closed, and the notices say the season is over instead of `under way` (season-end review F2)
 - Waiver outcome log: each claim waits for its own add's process time (its link's cutoff plus two hours), so a claim that clears a day after the first is no longer logged `no-outcome-row` before it has run (season-end review F3)
+- Waiver card `Chance one lands` is the chance that at least one add is still there (1 minus the product of the adds' gone chances), not the chance one is gone; the chain depth rule (backups until 90%, at most 4, at least 1) and the outcome log use the same number, and filing an approved card no longer applies the depth rule, so every approved add is filed (waiver-advice review F1)
+- Waiver role factor: a player ahead on the depth chart counts only when ESPN's pool has him on the add's NFL team, so an OUT player who moved or was cut no longer lifts the add, and no news read is spent on him (waiver-advice review F3)
+- Waiver cards: no card is posted, edited or replaced once its cutoff has passed; when every add's cutoff has passed and the week has no card, Eric gets one notice that the claim window was missed (waiver-advice review F4)
+- Waiver chain: the default drop is the bench player with the lowest weighted score over the counted weeks, the number the gain is computed from, not the lowest this week (waiver-advice review F5)
 
 ## [0.5.0] - 2026-12-20
 
