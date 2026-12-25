@@ -16,6 +16,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..crosswalk import clean_id
+
 
 @dataclass(frozen=True, slots=True)
 class VacatedShares:
@@ -30,26 +32,65 @@ class TrajInfo:
     season_mean: float
 
 
-def current_team_by_gsis(season: int) -> dict[str, str]:
-    """gsis_id -> current-season team (for situation-change and vacated-share lookup)."""
-    import polars as pl
+def _roster_teams(season: int) -> tuple[dict[str, str], set[str]]:
+    """``(gsis_id -> team, gsis ids with no single team)`` from the season's roster file.
 
+    A player listed more than once is on his LATEST row's team: the row with the highest
+    ``week`` when the file has that column. Two teams in that latest week -- or two teams and
+    no week column to choose by -- is no team: he is in the second set, and is neither given
+    one of the two by the order of the rows nor counted as gone. A player whose latest row
+    has no team is in neither: he is not on a team.
+    """
     from ..adapters.nflverse import rosters_frame
 
-    df = rosters_frame([season]).filter(pl.col("gsis_id").is_not_null())
-    out: dict[str, str] = {}
-    for row in df.select(["gsis_id", "team"]).iter_rows(named=True):
-        out.setdefault(str(row["gsis_id"]), str(row["team"]))
-    return out
+    df = rosters_frame([season])
+    has_week = "week" in df.columns
+    latest: dict[str, tuple[int, set[str | None]]] = {}
+    for row in df.select(["gsis_id", "team"] + (["week"] if has_week else [])).iter_rows(
+        named=True
+    ):
+        gsis = clean_id(row["gsis_id"])
+        if gsis is None:
+            continue
+        week = row["week"] if has_week and row["week"] is not None else -1
+        team = clean_id(row["team"])
+        seen = latest.get(gsis)
+        if seen is None or week > seen[0]:
+            latest[gsis] = (int(week), {team})
+        elif week == seen[0]:
+            seen[1].add(team)
+    teams: dict[str, str] = {}
+    ambiguous: set[str] = set()
+    for gsis, (_, names) in latest.items():
+        real = {t for t in names if t is not None}
+        if len(real) > 1:
+            ambiguous.add(gsis)
+        elif real:
+            teams[gsis] = next(iter(real))
+    return teams, ambiguous
+
+
+def current_team_by_gsis(season: int) -> dict[str, str]:
+    """gsis_id -> current-season team (for situation-change and vacated-share lookup).
+
+    A player with no single team (see `_roster_teams`) is left out.
+    """
+    return _roster_teams(season)[0]
 
 
 def team_vacated_shares(prev_season: int, cur_season: int) -> dict[str, VacatedShares]:
-    """Per team: prior-season target/carry share of players no longer on the team."""
+    """Per team: prior-season target/carry share of players no longer on the team.
+
+    A player whose current team the roster file cannot say (two teams in his latest week) is
+    left out of the sums: neither gone nor staying. Team totals still count his plays.
+    """
     import polars as pl
 
-    from ..adapters.nflverse import player_stats_frame, rosters_frame
+    from ..adapters.nflverse import player_stats_frame
 
-    ps = player_stats_frame([prev_season])
+    ps = player_stats_frame([prev_season]).with_columns(
+        pl.col("player_id").cast(pl.String).str.strip_chars().alias("player_id")
+    )
     player_team = ps.group_by(["player_id", "team"]).agg(
         pl.col("targets").fill_null(0).sum().alias("targets"),
         pl.col("carries").fill_null(0).sum().alias("carries"),
@@ -63,15 +104,15 @@ def team_vacated_shares(prev_season: int, cur_season: int) -> dict[str, VacatedS
         cshare=pl.col("carries") / pl.col("team_carries").clip(lower_bound=1),
     )
 
-    cur = (
-        rosters_frame([cur_season])
-        .filter(pl.col("gsis_id").is_not_null())
-        .select(["gsis_id", "team"])
-        .unique(subset=["gsis_id"])
-        .rename({"gsis_id": "player_id", "team": "cur_team"})
+    teams, ambiguous = _roster_teams(cur_season)
+    cur = pl.DataFrame(
+        {"player_id": list(teams), "cur_team": list(teams.values())},
+        schema={"player_id": pl.String, "cur_team": pl.String},
     )
-    joined = player_team.join(cur, on="player_id", how="left").with_columns(
-        (pl.col("cur_team") != pl.col("team")).fill_null(True).alias("departed")
+    joined = (
+        player_team.filter(~pl.col("player_id").is_in(sorted(ambiguous)))
+        .join(cur, on="player_id", how="left")
+        .with_columns((pl.col("cur_team") != pl.col("team")).fill_null(True).alias("departed"))
     )
     vac = (
         joined.filter(pl.col("departed"))
@@ -96,7 +137,8 @@ def trajectory_factors(
     from ..adapters.nflverse import player_stats_frame
 
     ps = player_stats_frame([season]).with_columns(
-        (pl.col("targets").fill_null(0) + pl.col("carries").fill_null(0)).alias("opp")
+        (pl.col("targets").fill_null(0) + pl.col("carries").fill_null(0)).alias("opp"),
+        pl.col("player_id").cast(pl.String).str.strip_chars().alias("player_id"),
     )
     grouped = ps.group_by("player_id").agg(
         pl.col("opp").mean().alias("season_mean"),
@@ -106,11 +148,11 @@ def trajectory_factors(
     lo, hi = 1.0 - bound, 1.0 + bound
     out: dict[str, TrajInfo] = {}
     for row in grouped.iter_rows(named=True):
-        gsis = row.get("player_id")
-        if not gsis:
+        gsis = clean_id(row.get("player_id"))
+        if gsis is None:
             continue
         season_mean = float(row["season_mean"] or 0.0)
         recent_mean = float(row["recent_mean"] or 0.0)
         factor = 1.0 if season_mean <= 0 else min(hi, max(lo, recent_mean / season_mean))
-        out[str(gsis)] = TrajInfo(factor, recent_mean, season_mean)
+        out[gsis] = TrajInfo(factor, recent_mean, season_mean)
     return out

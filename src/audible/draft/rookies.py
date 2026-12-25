@@ -17,6 +17,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from ..adapters.sleeper import POSITION_TO_BUCKET
+from ..crosswalk import clean_id
+
 _SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
 
 
@@ -26,6 +29,27 @@ def normalize_name(name: str | None) -> str:
     cleaned = re.sub(r"[^a-z\s]", "", name.lower())
     parts = [p for p in cleaned.split() if p not in _SUFFIXES]
     return " ".join(parts)
+
+
+# The position GROUP a name join compares: Sleeper's own bucket for a position, plus the draft
+# table's `SAF` (safety), which Sleeper writes `S`/`SS`/`FS`. Anything else (an offensive
+# lineman, a punter) is its own group and matches no fantasy position.
+_DRAFT_EXTRA = {"SAF": "DB"}
+
+
+def position_group(position: str | None) -> str:
+    """The group a draft-table position or a board position falls in (see above)."""
+    pos = (position or "").strip().upper()
+    return _DRAFT_EXTRA.get(pos) or POSITION_TO_BUCKET.get(pos, pos)
+
+
+NameKey = tuple[str, str]  # (normalized name, position group)
+
+
+def name_key(name: str | None, position: str | None) -> NameKey | None:
+    """The key a rookie is joined to the draft class by, or None without a name."""
+    normalized = normalize_name(name)
+    return (normalized, position_group(position)) if normalized else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,13 +62,20 @@ class DraftCapital:
 
 def load_draft_capital(
     season: int,
-) -> tuple[dict[str, DraftCapital], dict[str, DraftCapital]]:
-    """Return (by gsis_id, by normalized name) lookups for a draft class."""
+) -> tuple[dict[str, DraftCapital], dict[NameKey, DraftCapital]]:
+    """Return (by gsis_id, by (normalized name, position group)) lookups for a draft class.
+
+    The gsis lookup is the join. The name lookup is the fallback for a fresh class whose ids
+    are not filled in yet, and it holds only a (name, group) that occurs ONCE in the class:
+    two draftees of one name in one group have no right answer, so neither is in it. (The
+    board side of the same rule -- once among its rookies -- is in `board.py`.)
+    """
     from ..adapters.nflverse import draft_picks_frame
 
     df = draft_picks_frame([season])
     by_gsis: dict[str, DraftCapital] = {}
-    by_name: dict[str, DraftCapital] = {}
+    by_name: dict[NameKey, DraftCapital] = {}
+    repeated: set[NameKey] = set()
     for row in df.select(
         ["round", "pick", "position", "team", "gsis_id", "pfr_player_name"]
     ).iter_rows(named=True):
@@ -54,11 +85,16 @@ def load_draft_capital(
             int(row["round"]), int(row["pick"]),
             str(row["position"] or ""), str(row["team"] or ""),
         )
-        if row["gsis_id"]:
-            by_gsis[str(row["gsis_id"])] = capital
-        name = normalize_name(row["pfr_player_name"])
-        if name:
-            by_name[name] = capital
+        gsis = clean_id(row["gsis_id"])
+        if gsis is not None:
+            by_gsis[gsis] = capital
+        key = name_key(row["pfr_player_name"], row["position"])
+        if key is not None:
+            if key in by_name:
+                repeated.add(key)
+            by_name[key] = capital
+    for key in repeated:
+        del by_name[key]
     return by_gsis, by_name
 
 

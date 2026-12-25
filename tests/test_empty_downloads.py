@@ -515,8 +515,11 @@ def _refresh(league: str | None, capsys: pytest.CaptureFixture[str]) -> tuple[in
     return rc, capsys.readouterr().out
 
 
+# `route_participation_by_player_2025`: a new key for the one-row-a-player shape, so the cached
+# file of the old shape (a row a player and team) is never read as the new one.
 BYE_AND_USAGE_KEYS = {
-    "schedules_2026", "depth_chart_slots_2026", "snap_counts_2025", "route_participation_2025",
+    "schedules_2026", "depth_chart_slots_2026", "snap_counts_2025",
+    "route_participation_by_player_2025",
 }
 
 
