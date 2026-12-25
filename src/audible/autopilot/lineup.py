@@ -85,6 +85,10 @@ class LineupResult:
     dropped: bool  # a projection-only change was dropped for being under MIN_GAIN
     objective: tuple[int, int, int, int]  # (filled, startable, hundredths, kept), optimum
     optimum: dict[int, int]  # player id -> slot of the optimum, before any drop
+    # Player ids for the notice, each parallel to the field it belongs to.
+    unknown_status_ids: tuple[int, ...] = ()  # of ``unknown_statuses``
+    stuck_ids: tuple[int, ...] = ()  # of ``stuck``
+    unknown_kickoff_ids: tuple[int, ...] = ()  # on a team whose game this week has no time yet
 
 
 def is_locked(entry: RosterEntry, kickoff_ms: int | None, now_ms: int) -> bool:
@@ -115,6 +119,12 @@ def guard_label(
 def unstartable_label(entry: RosterEntry, kickoff_ms: int | None) -> str | None:
     """Why the guard refuses to start him, or None if he is startable."""
     return guard_label(entry.injury_status, entry.projection, kickoff_ms)
+
+
+def _status_label(entry: RosterEntry) -> str | None:
+    """The guard's answer from his injury status alone: all that is known of a player whose game
+    has no time yet (no bye, no projection test)."""
+    return entry.injury_status if entry.injury_status in UNSTARTABLE_STATUSES else None
 
 
 def effective_hundredths(entry: RosterEntry, label: str | None) -> int:
@@ -180,11 +190,17 @@ def solve_lineup(
     week: int,
     now_ms: int,
     kickoffs: Mapping[int, int | None],
+    unknown_kickoffs: frozenset[int] = frozenset(),
 ) -> LineupResult:
     """The best legal lineup. *kickoffs* maps pro team id -> kickoff ms this week (None = bye).
 
     A pro team absent from *kickoffs* has no game: it reads as a bye, which benches him
     rather than starting a player we know nothing about.
+
+    *unknown_kickoffs* are the pro teams whose game this week is listed with no time yet: a game,
+    not a bye. A player on one stays exactly where he is (not benched as a bye, not promoted, not
+    moved for his projection), except that an unstartable STATUS (Out, IR, Doubtful, suspended)
+    in a starting slot is still replaced while ESPN has not locked him.
     """
     starting = {
         s: n
@@ -193,12 +209,17 @@ def solve_lineup(
     }
     kick = {e.player_id: kickoffs.get(e.pro_team_id) for e in roster}
     locked = {e.player_id for e in roster if is_locked(e, kick[e.player_id], now_ms)}
-    label = {e.player_id: unstartable_label(e, kick[e.player_id]) for e in roster}
-    unknown = tuple(
-        (e.name, e.injury_status)
+    tbd = {e.player_id for e in roster if e.pro_team_id in unknown_kickoffs}
+    label = {
+        e.player_id: (
+            _status_label(e) if e.player_id in tbd else unstartable_label(e, kick[e.player_id])
+        )
         for e in roster
-        if e.injury_status is not None and e.injury_status not in KNOWN_STATUSES
-    )
+    }
+    odd_status = [
+        e for e in roster if e.injury_status is not None and e.injury_status not in KNOWN_STATUSES
+    ]
+    unknown = tuple((e.name, str(e.injury_status)) for e in odd_status)
 
     # Movable: unlocked players in a starting slot or on the bench. IR, locked, and any player
     # parked in a slot we do not model never move (conservative: a slot we cannot reason about
@@ -210,6 +231,8 @@ def solve_lineup(
             if e.player_id not in locked
             and e.slot != IR_LINEUP_SLOT
             and (e.slot in starting or e.slot == BENCH_LINEUP_SLOT)
+            # a player on an unknown game is pinned unless his status says he cannot start
+            and (e.player_id not in tbd or (label[e.player_id] is not None and e.slot in starting))
         ),
         key=lambda e: e.player_id,
     )
@@ -301,11 +324,10 @@ def solve_lineup(
         and e.player_id not in locked
         and final[e.player_id] in starting
     )
-    stuck = tuple(
-        f"{e.name} {label[e.player_id]}"
-        for e in roster
-        if label[e.player_id] is not None and final[e.player_id] in starting
-    )
+    stuck_entries = [
+        e for e in roster if label[e.player_id] is not None and final[e.player_id] in starting
+    ]
+    stuck = tuple(f"{e.name} {label[e.player_id]}" for e in stuck_entries)
     return LineupResult(
         week=week,
         targets=final,
@@ -322,4 +344,7 @@ def solve_lineup(
         dropped=dropped,
         objective=objective,
         optimum=optimum,
+        unknown_status_ids=tuple(e.player_id for e in odd_status),
+        stuck_ids=tuple(e.player_id for e in stuck_entries),
+        unknown_kickoff_ids=tuple(e.player_id for e in roster if e.player_id in tbd),
     )

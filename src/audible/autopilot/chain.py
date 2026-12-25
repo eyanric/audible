@@ -207,6 +207,7 @@ def _all_droppables(
     result: LineupResult,
     kickoffs: Mapping[int, int | None],
     excluded: frozenset[int],
+    unknown_kickoffs: frozenset[int] = frozenset(),
 ) -> tuple[list[RosterEntry], list[RosterEntry]]:
     """(every player passing the drop rules, the lowest of each position), unordered."""
     seen = set(excluded)
@@ -214,7 +215,7 @@ def _all_droppables(
     lowest: list[RosterEntry] = []
     first = True
     while True:
-        found = drop_candidates(roster, result, kickoffs, frozenset(seen))
+        found = drop_candidates(roster, result, kickoffs, frozenset(seen), unknown_kickoffs)
         if not found:
             break
         for e in found.values():
@@ -231,6 +232,7 @@ def droppable_players(
     result: LineupResult,
     kickoffs: Mapping[int, int | None],
     excluded: frozenset[int] = frozenset(),
+    unknown_kickoffs: frozenset[int] = frozenset(),
 ) -> tuple[RosterEntry, ...]:
     """EVERY player passing ``waivers.drop_candidates``' rules, not just the lowest per position.
 
@@ -238,7 +240,7 @@ def droppable_players(
     cutting, the lowest-projected of each position stay first, then the rest by lowest
     this-week projection.
     """
-    everyone, lowest = _all_droppables(roster, result, kickoffs, excluded)
+    everyone, lowest = _all_droppables(roster, result, kickoffs, excluded, unknown_kickoffs)
     keep = sorted(lowest, key=_this_week_key)[:SELECT_MAX]
     if len(keep) < SELECT_MAX:
         kept = {e.player_id for e in keep}
@@ -337,6 +339,7 @@ def build_chain(
     drop_id: int | None = None,
     excluded: frozenset[int] = frozenset(),
     depth_rule: bool = True,
+    unknown_kickoffs: frozenset[int] = frozenset(),
 ) -> ChainPlan:
     """The one chain for this league this week: ranked WAIVERS adds sharing one drop.
 
@@ -347,16 +350,18 @@ def build_chain(
     fits is reported in ``left_out`` with a reason. *excluded* are ids already used by filed
     claims. *depth_rule* False skips the ``LAND_TARGET`` cut (``CHAIN_MAX`` stays): for a chain
     Eric already approved, where no team is "ahead" and every add must keep its place.
+    *unknown_kickoffs* are the pro teams whose game this week has no time yet: neither an add nor
+    a drop.
     """
     if not weeks:
         raise ValueError("weeks must name at least this week")
     this_week = weeks[0]
-    droppables = droppable_players(roster, result, kickoffs, excluded)
-    everyone, _ = _all_droppables(roster, result, kickoffs, excluded)
+    droppables = droppable_players(roster, result, kickoffs, excluded, unknown_kickoffs)
+    everyone, _ = _all_droppables(roster, result, kickoffs, excluded, unknown_kickoffs)
     waiver_adds = sorted(
         (
             fa
-            for fa in add_candidates(free_agents, kickoffs, now_ms, excluded)
+            for fa in add_candidates(free_agents, kickoffs, now_ms, excluded, unknown_kickoffs)
             if fa.status == STATUS_WAIVERS
         ),
         key=lambda fa: fa.player_id,

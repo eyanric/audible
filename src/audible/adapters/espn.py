@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import time
 from collections.abc import Mapping, Sequence
@@ -390,6 +391,12 @@ NON_STARTING_SLOTS = NON_STARTER_LINEUP_SLOTS
 # playing for something and a lineup write is wanted. Anything else is read-only.
 WRITABLE_PLAYOFF_TIERS = frozenset({"NONE", "WINNERS_BRACKET"})
 
+# Every tier name the code, the tests and the docs know. A name outside this set (or no tier on
+# a matchup that exists) is read-only like the consolation tiers, but the lineup run says so.
+KNOWN_PLAYOFF_TIERS = WRITABLE_PLAYOFF_TIERS | frozenset(
+    {"LOSERS_BRACKET", "LOSERS_CONSOLATION_LADDER", "WINNERS_CONSOLATION_LADDER"}
+)
+
 
 @dataclass(frozen=True, slots=True)
 class LeagueWeek:
@@ -726,16 +733,25 @@ class PoolStatus:
     name: str
 
 
+def _player_id_of(value: object) -> int | None:
+    """An ESPN player id, or None when it cannot be one. A team defense's id is negative, so
+    the sign says nothing; 0 and -1 are ESPN's "no player", and ``_int`` would turn a missing id
+    into -1, so only a real int counts."""
+    pid = _strict_int(value)
+    return None if pid is None or pid in (0, UNDRAFTED_PLAYER_ID) else pid
+
+
 def parse_pool_statuses(players: Sequence[Mapping[str, Any]]) -> tuple[PoolStatus, ...]:
     """Each pool item as :class:`PoolStatus`: ``onTeamId`` is on the item, the rest under
-    ``player``. An item without a player block or a positive id is skipped."""
+    ``player``. An item without a player block or a readable id is skipped: a team defense has a
+    negative id and is read; only 0, -1, a missing id and one that is not an int are not."""
     out: list[PoolStatus] = []
     for item in players:
         player = item.get("player")
         if not isinstance(player, dict):
             continue
-        pid = _int(player.get("id", item.get("id")))
-        if pid <= 0:
+        pid = _player_id_of(player.get("id", item.get("id")))
+        if pid is None:
             continue
         injury = player.get("injuryStatus")
         out.append(
@@ -766,6 +782,10 @@ class ProSchedule:
 
     season: int
     kickoffs: dict[int, dict[int, int]]  # pro team id -> {scoring period -> kickoff ms}
+    # (pro team id, scoring period) of a game ESPN lists with no usable date yet. It is a game
+    # at an unknown time, not a bye, and never a number or None inside ``kickoffs``: callers
+    # compare those with the clock. Held apart so ``kickoffs`` keeps its shape.
+    unknown_games: frozenset[tuple[int, int]] = frozenset()
 
     def kickoff(self, pro_team_id: int, week: int) -> int | None:
         """Kickoff of the team's game in *week*, or None (bye, or an unknown team)."""
@@ -775,6 +795,10 @@ class ProSchedule:
         """Pro team id -> kickoff ms or None for *week*, for every known team."""
         return {team: games.get(week) for team, games in self.kickoffs.items()}
 
+    def unknown_teams(self, week: int) -> frozenset[int]:
+        """The pro teams whose game in *week* is listed without a usable time."""
+        return frozenset(team for team, period in self.unknown_games if period == week)
+
     def all_kickoffs(self) -> list[int]:
         """Every kickoff in every scoring period, sorted."""
         return sorted({ms for games in self.kickoffs.values() for ms in games.values()})
@@ -783,28 +807,37 @@ class ProSchedule:
 def parse_pro_schedule(payload: Mapping[str, Any], season: int) -> ProSchedule:
     """``settings.proTeams[].proGamesByScoringPeriod`` -> :class:`ProSchedule`.
 
-    An empty or missing period is a bye. A payload with no teams raises: an empty schedule
-    would read as "everyone is on bye" and bench the whole roster.
+    An empty or missing period is a bye. A period that lists a game whose ``date`` is missing,
+    null or not a number is a game at an unknown time (``unknown_games``), NOT a bye, and it
+    never raises: a later week's game with no time yet must not stop this week's run. A payload
+    with no dated game at all raises: an empty schedule would read as "everyone is on bye" and
+    bench the whole roster.
     """
     teams = (payload.get("settings") or {}).get("proTeams") or []
     kickoffs: dict[int, dict[int, int]] = {}
+    unknown: set[tuple[int, int]] = set()
     for team in teams:
         if not isinstance(team, dict):
             continue
+        team_id = _int(team.get("id"))
         games: dict[int, int] = {}
         for period, listing in (team.get("proGamesByScoringPeriod") or {}).items():
-            if not isinstance(listing, list) or not listing or not isinstance(listing[0], dict):
+            if not isinstance(listing, list) or not listing:
                 continue
-            date = _number(listing[0].get("date"))
             try:
-                if date is not None:
-                    games[int(period)] = int(date)
+                period_id = int(period)
             except ValueError:
                 continue
-        kickoffs[_int(team.get("id"))] = games
+            first: object = listing[0]
+            date = _number(first.get("date")) if isinstance(first, dict) else None
+            if date is None or not math.isfinite(date):
+                unknown.add((team_id, period_id))
+            else:
+                games[period_id] = int(date)
+        kickoffs[team_id] = games
     if not any(kickoffs.values()):
         raise EspnDataError("ESPN pro schedule has no games; refusing to treat all as bye.")
-    return ProSchedule(season=season, kickoffs=kickoffs)
+    return ProSchedule(season=season, kickoffs=kickoffs, unknown_games=frozenset(unknown))
 
 
 @dataclass(frozen=True, slots=True)
@@ -921,8 +954,8 @@ def parse_free_agents(
         if not isinstance(player, dict):
             unreadable += 1
             continue
-        pid = _int(player.get("id", item.get("id")))
-        if pid <= 0:
+        pid = _player_id_of(player.get("id", item.get("id")))
+        if pid is None:
             unreadable += 1
             continue
         read += 1
@@ -1994,6 +2027,15 @@ class EspnAdapter:
         payload = resp.json()
         if not isinstance(payload, dict):
             raise EspnDataError("ESPN free-agent read was not a JSON object.")
+        players = payload.get("players")
+        if not isinstance(players, list) or not players:
+            # As get_player_pool: the endpoint answers 200 with no players (or an error body)
+            # for a bad filter, and that must not read as "nobody is available". A pool that
+            # holds players of whom none qualifies is an answer, and is not raised.
+            raise EspnDataError(
+                "ESPN free-agent read had no players (missing, not a list, or empty) with a "
+                "200; refusing to read that as nobody being available."
+            )
         return parse_free_agents(payload, season=config.season, week=week, weeks=weeks)
 
     def _post_transaction(self, config: LeagueConfig, body: dict[str, Any]) -> httpx.Response:

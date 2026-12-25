@@ -557,6 +557,7 @@ class WaiverService:
             adapter=adapter, config=config, league_week=league_week, team_id=team_id, week=week,
             weeks=weeks, tier=tier, kickoffs=kickoffs, now_ms=now_ms, news=self._news,
             depth=self._depth, history=self._history, excluded=excluded,
+            unknown_kickoffs=schedule.unknown_teams(league_week.scoring_period),
         )
         self._save_history()
 
@@ -1043,6 +1044,7 @@ class WaiverService:
             adapter=adapter, config=config, league_week=league_week, team_id=team_id, week=week,
             weeks=weeks, tier=tier, kickoffs=kickoffs, now_ms=now, news=self._news,
             depth=self._depth, history=history,
+            unknown_kickoffs=schedule.unknown_teams(league_week.scoring_period),
         )
         wanted = {k.add_id for k in snap.links}
         # Only the card's own adds compete, and no team is "ahead", so every gone chance is 0 and
