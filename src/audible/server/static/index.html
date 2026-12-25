@@ -115,8 +115,10 @@ button,input{font:inherit;color:inherit}
 }
 
 /* fixed height: switching between the number and a word state must not
-   resize the header and shove the whole board up or down */
-.t-mid{display:flex;align-items:baseline;justify-content:center;gap:14px;text-align:center;min-height:66px}
+   resize the header and shove the whole board up or down. 70px, not 66: the clock number
+   is 69px tall at desktop width, so at 66 the header grew 3px when the word became a number
+   and every row went 3px down (found by job 20875). */
+.t-mid{display:flex;align-items:baseline;justify-content:center;gap:14px;text-align:center;min-height:70px}
 #top.lastknown .t-mid{opacity:.5}
 #clockLabel{font-family:var(--f-display);font-size:15px;font-weight:600;font-stretch:87.5%;letter-spacing:.16em;text-transform:uppercase;color:var(--txt-2)}
 #clockNum{
@@ -1064,6 +1066,11 @@ var TICK_MS = 500;
    (one poll at a time, one mark per player) waits with it -- so the page sets its own limit. */
 var POLL_TIMEOUT_MS = 8000;
 var ACTION_TIMEOUT_MS = 8000;
+/* F1 of the 2026-12-25 review. A mark made with the pointer used to take its row away within
+   ~30 ms, so the second click of a double click, or a second row clicked at once, landed on
+   the player who slid into the place. Now the centre column stands still until this long
+   after the last click in the lists (see `freezeTouch`). */
+var FREEZE_MS = 1200;
 var MAX_ROWS = 140;        // hard cap on rendered best-available rows
 var GRAB_CAP = 5;
 
@@ -1222,6 +1229,8 @@ var S = {
   sortKey: null,         // null = the board's own order (by value rank)
   sortDir: 0,            // +1 ascending, -1 descending
   markPending: {},       // id -> {seq} while its POST is under way (double-click guard)
+  hold: {},              // id -> "pending" | "done" | "gone": rows a pointer mark keeps in place
+  freeze: null,          // {timer, due} while the centre column stands still
   actionMsg: "",
   actionErr: false,
   actionLong: false,     // the note is the F5 give-up sentence: wider than the usual cap
@@ -1275,8 +1284,14 @@ function createPlayerRow(scope) {
 
   // pointerdown, not mousedown: iOS synthesises mouse events late and drops them
   // entirely if the touch turns into a scroll, so a tap could select nothing.
-  tr.addEventListener("pointerdown", function () { select(scope, rec.id, false); });
-  tr.addEventListener("focus", function () { select(scope, rec.id, false); });
+  // A held row is not selected by a press: the highlight must never come to rest on a player
+  // who was just marked, or a following `t` or Enter would send him again.
+  tr.addEventListener("pointerdown", function () {
+    if (!holding(rec.id)) select(scope, rec.id, false);
+  });
+  tr.addEventListener("focus", function () {
+    if (!holding(rec.id)) select(scope, rec.id, false);
+  });
   btn.addEventListener("click", function (ev) {
     ev.preventDefault();
     ev.stopPropagation();
@@ -1295,15 +1310,97 @@ function createPlayerRow(scope) {
 /* THE ONE ACTION, from either entry point. `markTaken` is guarded per id, so a
    double-click cannot push two entries onto `takenStack`. While the POST is under way the
    button says SENDING…; the done style (TAKEN / DRAFTED) is for a 2xx answer only -- it
-   used to flash on the click, so it showed for marks that failed or never answered. */
+   used to flash on the click, so it showed for marks that failed or never answered.
+
+   POINTER ONLY: a mark made by key goes through `markTaken` directly and freezes nothing. */
 function fireMark(rec) {
   if (rec.id == null) return;
   // The server rejects a 129th pick but `/api/taken` still answers 200 with state, so
   // without this the page would flash a confirmation and push an undo entry for a pick
   // that was never recorded.
   if (S.complete) return;
-  if (S.markPending[String(rec.id)]) return;
+  var key = String(rec.id);
+  // A marked row stands where it was and is dead; the click still counts as a click in the
+  // lists, so the screen is held for as long as somebody is working it.
+  if (holding(key)) { freezeTouch(); return; }
+  if (S.markPending[key]) return;
+  S.hold[key] = "pending";
+  freezeTouch();
+  renderEnterHint();
   markTaken(rec.id, rec.name.textContent);
+}
+
+/* ───────────── the freeze (F1) ─────────────
+   After a mark made with the pointer the whole centre column -- the call panel, Grab now and
+   Best available -- is not redrawn, so no row changes its place, until FREEZE_MS after the
+   LAST click in the lists, and not before every mark made meanwhile has been answered or
+   given up. Then it is redrawn once, from the newest state, and the marked rows leave
+   together. The header, the clock, the side columns, the note and Undo are not part of it:
+   they show each answer at once. A held row stands there under way (SENDING…) and then in
+   the done style, dead to clicks and keys. */
+function holding(id) {
+  return id != null && Object.prototype.hasOwnProperty.call(S.hold, String(id));
+}
+
+function holdsPending() {
+  return Object.keys(S.hold).some(function (k) { return S.hold[k] === "pending"; });
+}
+
+function freezeTouch() {
+  if (!S.freeze) S.freeze = { timer: null, due: false };
+  S.freeze.due = false;
+  clearTimeout(S.freeze.timer);
+  S.freeze.timer = setTimeout(freezeDue, FREEZE_MS);
+}
+
+function freezeDue() {
+  if (!S.freeze) return;
+  S.freeze.timer = null;
+  // A mark made in the freeze is still out: stand still until it is answered or given up.
+  if (holdsPending()) { S.freeze.due = true; return; }
+  endFreeze(true);
+}
+
+/* A mark of this row was answered (state "done" / "gone") or failed or given up (null: the
+   row is live again at once). If that was the last open one and the time is already up, the
+   freeze ends -- after the done style has been on screen for its own FREEZE_MS. */
+function holdAnswered(key, state) {
+  if (!holding(key)) return;
+  if (state === null) delete S.hold[key]; else S.hold[key] = state;
+  if (!S.freeze || !S.freeze.due || holdsPending()) return;
+  if (state === "done") {
+    S.freeze.due = false;
+    S.freeze.timer = setTimeout(freezeDue, FREEZE_MS);
+  } else {
+    endFreeze(true);
+  }
+}
+
+/* `redraw` false when the caller renders right after (typing, a sort, a filter). */
+function endFreeze(redraw) {
+  if (!S.freeze && !Object.keys(S.hold).length) return;
+  if (S.freeze) clearTimeout(S.freeze.timer);
+  S.freeze = null;
+  S.hold = {};
+  // a row that outlives the freeze (a mark under way, answered later) must not keep a done look
+  Array.prototype.forEach.call(document.querySelectorAll("button.mark[data-flash]"), function (b) {
+    delete b.dataset.flash;
+    delete b.dataset.flashId;
+    b.classList.remove("is-done");
+  });
+  if (redraw && S.data) render(S.data);
+}
+
+/* A key that acts on the lists. Ends the freeze first, so it acts on the redrawn list. Returns
+   whether the key may go on to MARK: not when the highlight was on a held row (the player it
+   would hit was not the highlighted one when the key went down), and not when the redraw
+   moved the highlight to somebody else. */
+function leaveFreezeForKey() {
+  if (!S.freeze) return true;
+  var was = S.sel ? S.sel.id : null;
+  var onHeld = holding(was);
+  endFreeze(true);
+  return !onHeld && !!S.sel && S.sel.id === was;
 }
 
 /* Every button for this player: he can sit in Grab now and in Best available at once. */
@@ -1324,6 +1421,7 @@ function flashMark(rec, mine) {
   b.classList.toggle("is-draft", mine);
   setTimeout(function () {
     if (b.dataset.flash !== "1") return;
+    if (holding(b.dataset.flashId)) return;   // a held row keeps the done look until the redraw
     delete b.dataset.flash;
     delete b.dataset.flashId;
     b.classList.remove("is-done");
@@ -1476,6 +1574,7 @@ function select(scope, id, scroll, keepFocus) {
     if (selKey(S.nav[i].scope, S.nav[i].id) === k) { S.selIdx = i; break; }
   }
   paintSelection();
+  renderEnterHint();   // F2: the hint always names the row Enter would mark
   if (scroll) {
     var n = currentNavEntry();
     if (n) {
@@ -1504,10 +1603,32 @@ function paintSelection() {
 }
 
 /* After a render the selected row may be gone (drafted). Hold the
-   position in the list rather than losing the user's place. */
+   position in the list rather than losing the user's place.
+   F3: a row that is still there gets its INDEX refreshed too, or the next arrow press
+   starts from where he used to be (picks above him, a sort, a filter) and skips rows.
+   F2: with a query typed, a highlight that is gone goes to the first MATCH -- the row Enter
+   marks -- and never into Grab now, which the query does not filter. */
 function resolveSelection() {
   if (!S.nav.length) { S.sel = null; return; }
-  if (S.sel && currentNavEntry()) { paintSelection(); return; }
+  if (S.sel) {
+    var k = selKey(S.sel.scope, S.sel.id);
+    for (var i = 0; i < S.nav.length; i++) {
+      if (selKey(S.nav[i].scope, S.nav[i].id) === k) { S.selIdx = i; paintSelection(); return; }
+    }
+  }
+  if (S.query) {
+    for (var j = 0; j < S.nav.length; j++) {
+      if (S.nav[j].scope === "best") {
+        S.sel = { scope: "best", id: S.nav[j].id };
+        S.selIdx = j;
+        paintSelection();
+        return;
+      }
+    }
+    S.sel = null;           // no match: nothing is highlighted, and Enter marks nobody
+    paintSelection();
+    return;
+  }
   var idx = Math.min(S.selIdx, S.nav.length - 1);
   if (idx < 0) idx = 0;
   S.sel = { scope: S.nav[idx].scope, id: S.nav[idx].id };
@@ -1586,6 +1707,7 @@ function setFilter(key) {
     if (b.dataset.key === key) btn = b;
   });
   if (btn && btn.hidden) return;
+  endFreeze(false);
   S.filter = key;
   Array.prototype.forEach.call($("tabs").children, function (b) {
     setAttr(b, "aria-pressed", b.dataset.key === key ? "true" : "false");
@@ -1988,6 +2110,7 @@ function filteredBest(list) {
 }
 
 function setSort(key) {
+  endFreeze(false);
   if (S.sortKey === key) {
     S.sortDir = -S.sortDir;                 // second click reverses
   } else {
@@ -1998,6 +2121,7 @@ function setSort(key) {
 }
 
 function resetSort() {
+  endFreeze(false);
   S.sortKey = null; S.sortDir = 0;
   if (S.data) render(S.data);
 }
@@ -2324,7 +2448,8 @@ function render(d) {
   renderAlert();
   renderSync();
   renderRoster(d);
-  renderCentre(d);
+  // F1: while a pointer mark holds the screen the centre column is not redrawn at all
+  if (!S.freeze) renderCentre(d);
   renderRight(d);
   renderAction();
 }
@@ -2334,6 +2459,8 @@ function applyState(d) {
   S.data = d;
   S.receivedAt = performance.now();
   S.lastGoodClock = (d.sync && d.sync.last_success) || clockNow();
+  // No usable board: there is nothing to hold still, and the page must say so now.
+  if (boardDown(d)) endFreeze(false);
   render(d);
 }
 
@@ -2495,10 +2622,16 @@ function enterTarget() {
   if (!body.firstElementChild) return null;
   // Prefer the HIGHLIGHTED row. Typing points the highlight at the top match, but the
   // arrows work inside the box, so what is highlighted is the user's actual choice.
+  // F2: also a row the user moved the highlight to in Grab now (arrow, click).
   var row = null;
   if (S.sel && S.sel.scope === "best") {
     for (var c = body.firstElementChild; c; c = c.nextElementSibling) {
       if (c.getAttribute("data-id") === String(S.sel.id)) { row = c; break; }
+    }
+  } else if (S.sel && S.sel.scope === "grab") {
+    var gb = $("grabBody");
+    for (var g = gb.firstElementChild; g; g = g.nextElementSibling) {
+      if (g.getAttribute("data-id") === String(S.sel.id)) { row = g; break; }
     }
   }
   if (!row) row = body.firstElementChild;
@@ -2508,6 +2641,7 @@ function enterTarget() {
 
 function renderEnterHint() {
   var t = enterTarget();
+  if (t && holding(t.id)) t = null;   // a held row is dead: Enter would mark nobody
   setHidden($("enterHint"), !t);
   if (t) setText($("enterHint"), "↵ marks " + t.name);
 }
@@ -2527,6 +2661,7 @@ function markTaken(id, name) {
   // (double-click, or a fat-fingered double Enter) must not push two entries.
   var key = String(id);
   if (S.markPending[key]) return;
+  if (S.hold[key] === "done" || S.hold[key] === "gone") return;   // held: marked in this freeze
   var n = ++S.seq;
   var mine = !!S.myPick;   // what the button said when it was pressed, not when answered
   S.markPending[key] = { seq: n };
@@ -2539,6 +2674,7 @@ function markTaken(id, name) {
     // (the feed already had him, or the draft is full); an answer without `action` is an
     // older server and is read as it always was.
     var done = !(j && j.action && j.action.done === false);
+    var heldBefore = holding(key);
     if (done) {
       stackAdd({ id: key, name: label, seq: n });
       setNote(n, "Marked taken: " + label, false);
@@ -2559,9 +2695,14 @@ function markTaken(id, name) {
       if (S.data) render(S.data);
       poll(true);
     }
+    // A held row now stands in the done style (or, for a mark that recorded nothing, plain);
+    // either way he is dead until the freeze ends.
+    if (heldBefore) holdAnswered(key, done ? "done" : "gone");
   }).catch(function (err) {
     delete S.markPending[key];
+    // A failed or given-up mark ends the held state of its own row at once: he is live again.
     markRows(key, setMarkLabel);
+    holdAnswered(key, null);
     if (h.timedOut) {
       console.error("[audible] mark taken got no answer:", label);
       S.stackStaleSeq = Math.max(S.stackStaleSeq || 0, n);
@@ -2594,6 +2735,9 @@ function undoTaken() {
     renderAction();
     return;
   }
+  // Undo inside the freeze ends it, clears the flash, and the player comes back live with
+  // the answer: a held row must not stand in the done style over a pick being taken back.
+  endFreeze(true);
   var n = ++S.seq;
   S.undoPending = { seq: n };
   renderAction();
@@ -2686,7 +2830,9 @@ document.addEventListener("keydown", function (e) {
       if (tabIdx < S.tabKeys.length) { setFilter(S.tabKeys[tabIdx]); e.preventDefault(); return; }
     }
     if (e.key === "Enter") {
-      var target = enterTarget();
+      // Ends the freeze first. Enter then acts on the redrawn list -- except when the
+      // highlight was on a held row, which marks nobody (see leaveFreezeForKey).
+      var target = leaveFreezeForKey() ? enterTarget() : null;
       if (target) {
         markTaken(target.id, target.name);
         // Clear and stay put: the next pick is seconds away and the box must be ready
@@ -2705,6 +2851,7 @@ document.addEventListener("keydown", function (e) {
         e.key === "PageDown" || e.key === "PageUp") {
       // Type a partial name, arrow to the right man, Enter -- without ever leaving the box.
       // keepFocus is what makes that possible; without it the first arrow drops the caret.
+      endFreeze(true);
       moveSelection(e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1
                     : e.key === "PageDown" ? 10 : -10, true);
       e.preventDefault();
@@ -2712,7 +2859,10 @@ document.addEventListener("keydown", function (e) {
     }
     if (e.key === "Escape") {
       var q = $("q");
-      if (q.value !== "") { q.value = ""; S.query = ""; if (S.data) render(S.data); }
+      if (q.value !== "") {
+        endFreeze(false);
+        q.value = ""; S.query = ""; if (S.data) render(S.data);
+      }
       else q.blur();
       e.preventDefault();
     }
@@ -2731,21 +2881,30 @@ document.addEventListener("keydown", function (e) {
       // after touching pause, undo, a tab or a row's mark button drafts whoever is still
       // selected -- and preventDefault() swallows the activation the user actually wanted.
       // Enter is the destructive one of the two; it is the one that needed the guard most.
-      if (e.target && e.target.tagName === "BUTTON") return;
+      if (e.target && e.target.tagName === "BUTTON") {
+        // Enter on the button of a held row is a press on a dead row: it ends the freeze and
+        // marks nobody. Its default action (a click on the button) is cancelled, or the
+        // player would be sent again from the row the redraw is about to take away.
+        var htr = e.target.closest ? e.target.closest("tr.prow") : null;
+        if (htr && holding(htr.getAttribute("data-id"))) { endFreeze(true); e.preventDefault(); }
+        return;
+      }
       if (S.sel) {
+        var may = leaveFreezeForKey();
         var en = currentNavEntry();
-        markTaken(S.sel.id, en ? en.el.querySelector(".pname").textContent : S.sel.id);
+        if (may && S.sel && en) markTaken(S.sel.id, en.el.querySelector(".pname").textContent);
         e.preventDefault();
       }
       break;
-    case "g": case "G": jumpToScope("grab"); e.preventDefault(); break;
-    case "b": case "B": jumpToScope("best"); e.preventDefault(); break;
+    case "g": case "G": endFreeze(true); jumpToScope("grab"); e.preventDefault(); break;
+    case "b": case "B": endFreeze(true); jumpToScope("best"); e.preventDefault(); break;
     case "r": case "R": showSection("roster"); e.preventDefault(); break;
     case "c": case "C": showSection("runs"); e.preventDefault(); break;
     case "t": case "T":
       if (S.sel) {
+        var mayT = leaveFreezeForKey();
         var n = currentNavEntry();
-        markTaken(S.sel.id, n ? n.el.querySelector(".pname").textContent : S.sel.id);
+        if (mayT && S.sel && n) markTaken(S.sel.id, n.el.querySelector(".pname").textContent);
         e.preventDefault();
       }
       break;
@@ -2759,21 +2918,24 @@ document.addEventListener("keydown", function (e) {
       setPaused(!S.paused);
       e.preventDefault();
       break;
-    case "ArrowDown": moveSelection(1); e.preventDefault(); break;
-    case "ArrowUp": moveSelection(-1); e.preventDefault(); break;
-    case "PageDown": moveSelection(10); e.preventDefault(); break;
-    case "PageUp": moveSelection(-10); e.preventDefault(); break;
-    case "Home": moveSelection(-1e6); e.preventDefault(); break;
-    case "End": moveSelection(1e6); e.preventDefault(); break;
+    case "ArrowDown": endFreeze(true); moveSelection(1); e.preventDefault(); break;
+    case "ArrowUp": endFreeze(true); moveSelection(-1); e.preventDefault(); break;
+    case "PageDown": endFreeze(true); moveSelection(10); e.preventDefault(); break;
+    case "PageUp": endFreeze(true); moveSelection(-10); e.preventDefault(); break;
+    case "Home": endFreeze(true); moveSelection(-1e6); e.preventDefault(); break;
+    case "End": endFreeze(true); moveSelection(1e6); e.preventDefault(); break;
     case "Escape":
-      if (S.query) { $("q").value = ""; S.query = ""; if (S.data) render(S.data); e.preventDefault(); }
+      if (S.query) {
+        endFreeze(false);
+        $("q").value = ""; S.query = ""; if (S.data) render(S.data); e.preventDefault();
+      }
       break;
     default:
       if (e.key >= "0" && e.key <= "9") {
         var idx = parseInt(e.key, 10);
         // Only consume a digit that actually maps to a visible tab. A swallowed no-op is
         // worse than a no-op: it looks like the app took the keystroke and did nothing.
-        if (idx < S.tabKeys.length) { setFilter(S.tabKeys[idx]); e.preventDefault(); }
+        if (idx < S.tabKeys.length) { setFilter(S.tabKeys[idx]); e.preventDefault(); }   // ends the freeze
       }
   }
 });
@@ -2824,6 +2986,7 @@ $("q").addEventListener("input", function () {
   // single space satisfied the guard against a board the same space had left unfiltered:
   // space then Enter took the number one player overall, in two keystrokes, from a box
   // that is focused on load. One canonical query is what makes that guard mean what it says.
+  endFreeze(false);   // typing acts on the lists: the freeze ends before the query is applied
   S.query = this.value.trim();
   if (S.data) render(S.data);
   // Point the highlight at the top match on every keystroke, so the row Enter will take is
