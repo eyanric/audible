@@ -206,12 +206,24 @@ def _counts_last10(service: CockpitService) -> dict[str, int]:
     return dict(sorted(counts.items(), key=lambda kv: -kv[1]))
 
 
+# `recent_picks.runs` and `recommend.run` count runs by two different rules, and both are kept:
+# this one is 3 or more of the last RUN_WINDOW picks at one position; `urgency.detect_run`
+# needs at least 3 AND half of its own 8-pick window. Each says which it is (review
+# 2026-12-25 finding 13), so a WR run from one tool and none from the other is explained.
+RUN_MIN_COUNT = 3
+RUNS_RULE = (f"a run here is {RUN_MIN_COUNT} or more of the last {RUN_WINDOW} picks "
+             f"at one position")
+
+
 def _runs(service: CockpitService, view: LiveView) -> list[dict[str, Any]]:
     superflex = "SUPER_FLEX" in service.config.starting_slots
     counts = _counts_last10(service)
+    # The picks the window actually holds: with 3 picks made, "of the last 10" names 7 that
+    # do not exist. Off-board picks count here, though they are not in `counts`.
+    in_window = len(service.session.effective_picks()[-RUN_WINDOW:])
     ranked: list[tuple[bool, int, dict[str, Any]]] = []
     for position, count in counts.items():
-        if count < 3:
+        if count < RUN_MIN_COUNT:
             continue
         # In a superflex league a QB run is the single most consequential thing that can happen
         # between your picks -- there are two QB-capable slots and only ten teams' worth of
@@ -221,8 +233,10 @@ def _runs(service: CockpitService, view: LiveView) -> list[dict[str, Any]]:
             "position": position,
             "count": count,
             "window": RUN_WINDOW,
+            "picks_in_window": in_window,
+            "rule": RUNS_RULE,
             "severity": "high" if (hot or count >= 5) else "medium",
-            "text": (f"{position} run - {count} of the last {RUN_WINDOW}"
+            "text": (f"{position} run - {count} of the last {in_window}"
                      + (" - SUPERFLEX QB RUN" if hot else "")),
         }))
     ranked.sort(key=lambda r: (not r[0], r[2]["severity"] != "high", -r[1]))
@@ -799,7 +813,13 @@ def _the_call(service: CockpitService, view: LiveView, base: dict[str, Any]) -> 
     the same lookup-at-the-serving-boundary contract as usage and byes, and the
     `urgency_in_sort` mutation still guards it.
     """
-    from ..draft.urgency import candidate_pool, is_last_pick, roster_needs, the_call
+    from ..draft.urgency import (
+        candidate_pool,
+        is_last_pick,
+        no_pick_left,
+        roster_needs,
+        the_call,
+    )
 
     try:
         entries = service.board.entries if service.board else []
@@ -824,6 +844,7 @@ def _the_call(service: CockpitService, view: LiveView, base: dict[str, Any]) -> 
             # The pick AFTER this one: on the clock `my_next_pick` is the current pick.
             next_pick=base["clock"]["survival_horizon"],
             last_pick=is_last_pick(base["clock"]),
+            no_pick_left=no_pick_left(base["clock"]),
             needs=roster_needs(base["roster"]["slots"], service.config.slot_eligibility),
             available_entries=available,
         )
