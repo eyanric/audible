@@ -1,0 +1,55 @@
+E   AssertionError: assert not True
+/work/tests/test_empty_downloads.py:84: AssertionError: assert not True
+E   assert False
+/work/tests/test_empty_downloads.py:91: assert False
+E   AssertionError: an empty stored frame must be fetched again
+/work/tests/test_empty_downloads.py:100: AssertionError: an empty stored frame must be fetched again
+E   TypeError: refreshing() got an unexpected keyword argument 'guard_empty'
+/tools/current/python/cpython-3.12.3-linux-x86_64-gnu/lib/python3.12/contextlib.py:105: TypeError: refreshing() got an unexpected keyword argument 'guard_empty'
+E   TypeError: refreshing() got an unexpected keyword argument 'guard_empty'
+/tools/current/python/cpython-3.12.3-linux-x86_64-gnu/lib/python3.12/contextlib.py:105: TypeError: refreshing() got an unexpected keyword argument 'guard_empty'
+E   TypeError: refreshing() got an unexpected keyword argument 'guard_empty'
+/tools/current/python/cpython-3.12.3-linux-x86_64-gnu/lib/python3.12/contextlib.py:105: TypeError: refreshing() got an unexpected keyword argument 'guard_empty'
+E   AssertionError: assert [] is None
+/work/tests/test_empty_downloads.py:261: AssertionError: assert [] is None
+E   AssertionError: assert [] == [{'player_id'...'rec': 60.0}}]
+/work/tests/test_empty_downloads.py:269: AssertionError: assert [] == [{'player_id'...'rec': 60.0}}]
+E   AssertionError: assert [] == [{'player_id'...'rec': 60.0}}]
+/work/tests/test_empty_downloads.py:291: AssertionError: assert [] == [{'player_id'...'rec': 60.0}}]
+E   AssertionError: assert {'depth_chart..._counts_2025'} <= {'draft_picks...rosters_2026'}
+/work/tests/test_empty_downloads.py:529: AssertionError: assert {'depth_chart..._counts_2025'} <= {'draft_picks...rosters_2026'}
+E   AssertionError: warm_board reads what refresh-data did not write: ['depth_chart_slots_2026', 'route_participation_2025', 'schedules_2026', 'snap_counts_2025']
+/work/tests/test_empty_downloads.py:566: AssertionError: warm_board reads what refresh-data did not write: ['depth_chart_slots_2026', 'route_participation_2025', 'schedules_2026', 'snap_counts_2025']
+E   AssertionError: assert 'load_schedules' in ['load_ff_playerids', 'load_draft_picks', 'load_ff_opportunity', 'load_player_stats', 'load_player_stats', 'load_rosters', ...]
+/work/tests/test_empty_downloads.py:577: AssertionError: assert 'load_schedules' in ['load_ff_playerids', 'load_draft_picks', 'load_ff_opportunity', 'load_player_stats', 'load_player_stats', 'load_rosters', ...]
+E   AssertionError: ('load_schedules', 0)
+/work/tests/test_empty_downloads.py:590: AssertionError: ('load_schedules', 0)
+E   AssertionError: the usage and bye sources were never fetched
+/work/tests/test_empty_downloads.py:603: AssertionError: the usage and bye sources were never fetched
+E   AssertionError: Refreshing the on-disk data cache (this is the network-dependent step)...
+/work/tests/test_empty_downloads.py:615: AssertionError: Refreshing the on-disk data cache (this is the network-dependent step)...
+E   AssertionError: Refreshing the on-disk data cache (this is the network-dependent step)...
+/work/tests/test_empty_downloads.py:626: AssertionError: Refreshing the on-disk data cache (this is the network-dependent step)...
+E   AssertionError: Refreshing the on-disk data cache (this is the network-dependent step)...
+/work/tests/test_empty_downloads.py:635: AssertionError: Refreshing the on-disk data cache (this is the network-dependent step)...
+E   KeyError: 'schedules_2026'
+/work/tests/test_empty_downloads.py:643: KeyError: 'schedules_2026'
+E   AssertionError: assert 'ranked-v1' == 'ranked-v2'
+/work/tests/test_empty_downloads.py:700: AssertionError: assert 'ranked-v1' == 'ranked-v2'
+E   assert 100.0 == 150.0
+/work/tests/test_empty_downloads.py:712: assert 100.0 == 150.0
+E   AssertionError: both switches are on while the snapshot reads
+/work/tests/test_empty_downloads.py:728: AssertionError: both switches are on while the snapshot reads
+E   assert 0 == 1
+/work/tests/test_empty_downloads.py:751: assert 0 == 1
+E   assert 0 == 1
+/work/tests/test_empty_downloads.py:762: assert 0 == 1
+E   assert 0 == 1
+/work/tests/test_empty_downloads.py:773: assert 0 == 1
+E   assert 0 == 1
+/work/tests/test_empty_downloads.py:786: assert 0 == 1
+E   AssertionError: assert ('season', 2026, 2025) in []
+/work/tests/test_empty_downloads.py:839: AssertionError: assert ('season', 2026, 2025) in []
+E   assert 0 == 1
+/work/tests/test_empty_downloads.py:872: assert 0 == 1
+tests/test_empty_downloads.py::test_the_keys_refresh_data_writes_cover_the_keys_warm_board_reads

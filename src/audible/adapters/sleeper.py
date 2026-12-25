@@ -12,6 +12,7 @@ league's own scoring weights.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import time
 from typing import Any
@@ -28,6 +29,12 @@ log = logging.getLogger("audible.sleeper")
 # Set by `audible refresh-data` so a deliberate refresh goes to the network. Everything else
 # reads the disk copy -- see adapters/cache.py for why this is not a TTL.
 PROJECTIONS_REFRESH = False
+# Which projection keys this process answered from disk, from the network, or with nothing
+# ("empty": 0 rows). `audible snapshot` and `refresh-data` read it to say what was not fresh.
+_ORIGINS: dict[str, str] = {}
+# key -> the empty answer an earlier call got: asked once per process, unless a refresh is asked
+# for. Process memory only -- an empty answer is never written. Tests reset it.
+_EMPTY_ANSWERS: dict[str, list[dict[str, Any]]] = {}
 
 BASE_APP = "https://api.sleeper.app/v1"
 BASE_COM = "https://api.sleeper.com"
@@ -45,6 +52,20 @@ POSITION_TO_BUCKET: dict[str, str] = {
 
 PLAYERS_CACHE_KEY = "sleeper_players_nfl"
 PLAYERS_TTL_S = 24 * 3600  # pull the ~15 MB catalog at most once a day
+
+
+def projection_key(season: int, position: str, week: int | None = None) -> str:
+    return f"sleeper_projections_{season}_{position}" + (f"_w{week}" if week else "")
+
+
+def projection_origins() -> dict[str, str]:
+    """key -> "disk" | "network" | "empty" for every projection answered in this process."""
+    return dict(_ORIGINS)
+
+
+def forget_projection_origin(key: str) -> None:
+    _ORIGINS.pop(key, None)
+
 
 # Cross-source ids carried from the catalog for the nflverse opportunity join.
 _ID_FIELDS = ("gsis_id", "espn_id", "yahoo_id", "sportradar_id", "rotowire_id")
@@ -151,12 +172,24 @@ class SleeperAdapter:
         Cached for the same reason the nflverse sources are: on draft night the network is
         an update mechanism, not a dependency. Without this the board cannot be built offline
         no matter how much else is cached -- these ARE the projections.
+
+        AN EMPTY ANSWER IS NOT A COPY. Before Sleeper has rows for a season it answers ``[]``,
+        and that used to be written and served from March to August. An answer with 0 rows is
+        never written, and a stored copy with 0 rows counts as no copy: it is fetched again.
+        When the fetch gives 0 rows and a stored copy with rows exists, the copy is served with
+        a warning; with none, ``[]`` is returned (with a warning) and remembered for this
+        process so the same key is not asked again unless a refresh is asked for.
         """
-        key = f"sleeper_projections_{season}_{position}" + (f"_w{week}" if week else "")
+        key = projection_key(season, position, week)
+        stored = self._cache.get_stale(key)
+        has_rows = bool(stored)
         if not PROJECTIONS_REFRESH:
-            cached = self._cache.get_stale(key)
-            if cached is not None:
-                return cached
+            if has_rows:
+                _ORIGINS[key] = "disk"
+                return stored  # type: ignore[no-any-return]
+            if key in _EMPTY_ANSWERS:
+                _ORIGINS[key] = "empty"
+                return _EMPTY_ANSWERS[key]
 
         suffix = f"/{week}" if week is not None else ""
         url = f"{BASE_COM}/projections/nfl/{season}{suffix}"
@@ -166,14 +199,34 @@ class SleeperAdapter:
             ("order_by", "pts_half_ppr"),
         ]
         try:
-            rows: list[dict[str, Any]] = self._get(url, params=params)
+            rows: list[dict[str, Any]] = self._get(url, params=params) or []
         except Exception as exc:  # noqa: BLE001 -- fall back to any copy we already hold
-            stale = self._cache.get_stale(key)
-            if stale is None:
+            if stored is None:
                 raise
             log.warning("projections fetch failed for %s (%s); using the cached copy", key, exc)
-            return stale
+            if has_rows:
+                _ORIGINS[key] = "disk"
+            else:
+                _ORIGINS[key] = "empty"
+                if not PROJECTIONS_REFRESH:
+                    _EMPTY_ANSWERS[key] = stored
+            return stored  # type: ignore[no-any-return]
+
+        if not rows:
+            if has_rows:
+                log.warning("projections for %s came back empty; keeping the stored copy "
+                            "(%d rows)", key, len(stored))
+                _ORIGINS[key] = "disk"
+                return stored  # type: ignore[no-any-return]
+            log.warning("projections for %s came back empty (0 rows); nothing written", key)
+            _ORIGINS[key] = "empty"
+            if not PROJECTIONS_REFRESH:
+                _EMPTY_ANSWERS[key] = rows
+            return rows
+
         self._cache.set(key, rows)
+        _EMPTY_ANSWERS.pop(key, None)
+        _ORIGINS[key] = "network"
         return rows
 
     def get_stats(
@@ -288,6 +341,7 @@ class SleeperAdapter:
         means the structure is faithful. These are checked, and they are reported the
         same way:
 
+        * the league's own ``season`` (only when the live league carries one),
         * every starting lineup slot,
         * ``num_teams``,
         * ``draft_rounds``,
@@ -317,11 +371,21 @@ class SleeperAdapter:
             live_counts[slot] = live_counts.get(slot, 0) + 1
 
         cfg_counts = config.slot_counts()
-        drift: list[tuple[str, Any, Any]] = [
+        drift: list[tuple[str, Any, Any]] = []
+        # A renewed Sleeper league gets a new id and the old id keeps answering with the
+        # finished season, so a config moved to the next year but left on the old id would
+        # otherwise read FAITHFUL. First, because it explains every other row.
+        live_season = league.get("season")
+        if live_season is not None:
+            with contextlib.suppress(TypeError, ValueError):
+                live_season = int(live_season)
+            if config.season != live_season:
+                drift.append(("season", config.season, live_season))
+        drift.extend(
             (slot, cfg_counts.get(slot, 0), live_counts.get(slot, 0))
             for slot in sorted(set(cfg_counts) | set(live_counts))
             if cfg_counts.get(slot, 0) != live_counts.get(slot, 0)
-        ]
+        )
 
         settings = league.get("settings") or {}
         live_teams = settings.get("num_teams", league.get("total_rosters"))

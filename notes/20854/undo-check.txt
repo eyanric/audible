@@ -1,0 +1,77 @@
+RED  nflverse: never write 0 rows: 7 failing
+       test_an_empty_answer_is_not_written
+       test_an_empty_answer_with_no_copy_logs_a_warning
+       test_an_empty_answer_is_not_fetched_twice_in_one_process
+       test_a_guarded_refresh_that_comes_back_empty_keeps_the_stored_copy
+       test_a_guarded_refresh_that_comes_back_empty_with_no_copy_writes_nothing
+       test_refresh_data_names_an_empty_source_and_exits_zero
+       test_refresh_data_does_not_wipe_a_good_copy_with_an_empty_answer
+RED  nflverse: stored 0-row copy counts as no copy: 1 failing
+       test_a_stored_copy_with_no_rows_counts_as_no_copy
+RED  nflverse: empty fetch keeps stored copy with rows: 1 failing
+       test_a_guarded_refresh_that_comes_back_empty_keeps_the_stored_copy
+RED  nflverse: empty answer remembered per process: 1 failing
+       test_an_empty_answer_is_not_fetched_twice_in_one_process
+RED  nflverse: plain refreshing() stays unguarded (autopilot): 2 failing
+       test_a_plain_refresh_keeps_an_empty_answer_and_does_not_fall_back
+       test_the_autopilot_loaders_with_fresh_true_still_get_the_empty_answer
+RED  sleeper: never write 0 rows: 4 failing
+       test_an_empty_projection_answer_is_not_written
+       test_a_refresh_that_comes_back_empty_keeps_the_stored_projections
+       test_an_empty_projection_answer_is_not_fetched_twice_in_one_process
+       test_refresh_data_names_a_projection_position_that_came_back_empty
+RED  sleeper: stored 0-row copy counts as no copy: 1 failing
+       test_a_stored_empty_projection_copy_counts_as_no_copy
+RED  sleeper: empty fetch keeps stored copy with rows: 1 failing
+       test_a_refresh_that_comes_back_empty_keeps_the_stored_projections
+RED  sleeper: empty answer remembered per process: 1 failing
+       test_an_empty_projection_answer_is_not_fetched_twice_in_one_process
+RED  sleeper: verify_structure season row: 2 failing
+       test_verify_structure_reports_a_live_league_from_another_season
+       test_verify_scoring_exits_one_for_a_league_left_at_another_season
+RED  refresh-data: loads byes and usage: 8 failing
+       test_refresh_data_reaches_the_schedule_chart_snap_and_route_sources
+       test_the_keys_refresh_data_writes_cover_the_keys_warm_board_reads
+       test_refresh_data_asks_for_the_bye_schedule_even_when_the_process_pinned_an_answer
+       test_refresh_data_loads_each_usage_and_bye_source_once_for_all_leagues
+       test_refresh_data_loads_the_usage_and_bye_sources_after_all_boards
+       test_refresh_data_names_an_empty_source_and_exits_zero
+       test_refresh_data_names_a_missing_source_and_exits_zero
+       test_refresh_data_does_not_wipe_a_good_copy_with_an_empty_answer
+RED  refresh-data: bye_consistency, not the per-process bye_weeks: 1 failing
+       test_refresh_data_asks_for_the_bye_schedule_even_when_the_process_pinned_an_answer
+RED  refresh-data: once per distinct season: 1 failing
+       test_refresh_data_loads_each_usage_and_bye_source_once_for_all_leagues
+RED  refresh-data: after all boards: 1 failing
+       test_refresh_data_loads_the_usage_and_bye_sources_after_all_boards
+RED  refresh-data: names empty/missing sources: 3 failing
+       test_refresh_data_names_an_empty_source_and_exits_zero
+       test_refresh_data_names_a_missing_source_and_exits_zero
+       test_refresh_data_names_a_projection_position_that_came_back_empty
+RED  snapshot: refresh switches on: 5 failing
+       test_the_snapshot_archives_todays_rankings_not_the_disk_copy
+       test_the_snapshot_archives_todays_sleeper_projections_not_the_disk_copy
+       test_the_snapshot_puts_both_refresh_switches_back
+       test_rankings_answered_from_a_stored_copy_are_not_archived
+       test_a_sleeper_position_served_from_a_stored_copy_refuses_the_source
+RED  snapshot: switches put back: 2 failing
+       test_the_snapshot_puts_both_refresh_switches_back
+       test_the_snapshot_puts_the_switches_back_when_a_source_raises
+RED  snapshot: exit 1 when a source is refused: 4 failing
+       test_rankings_answered_from_a_stored_copy_are_not_archived
+       test_rankings_that_come_back_empty_are_not_archived
+       test_one_empty_sleeper_position_refuses_the_whole_source_and_names_it
+       test_a_sleeper_position_served_from_a_stored_copy_refuses_the_source
+RED  snapshot: refuses rankings from a stored copy: 1 failing
+       test_rankings_answered_from_a_stored_copy_are_not_archived
+RED  snapshot: refuses empty rankings: 1 failing
+       test_rankings_that_come_back_empty_are_not_archived
+RED  snapshot: refuses Sleeper empty positions: 1 failing
+       test_one_empty_sleeper_position_refuses_the_whole_source_and_names_it
+RED  snapshot: refuses Sleeper stored-copy positions: 1 failing
+       test_a_sleeper_position_served_from_a_stored_copy_refuses_the_source
+RED  snapshot: a refused source writes no file: 4 failing
+       test_rankings_answered_from_a_stored_copy_are_not_archived
+       test_rankings_that_come_back_empty_are_not_archived
+       test_one_empty_sleeper_position_refuses_the_whole_source_and_names_it
+       test_a_sleeper_position_served_from_a_stored_copy_refuses_the_source

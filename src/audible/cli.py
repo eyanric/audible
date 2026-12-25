@@ -427,6 +427,7 @@ def cmd_crosswalk(args: argparse.Namespace) -> int:
 
 
 def cmd_snapshot(args: argparse.Namespace) -> int:
+    from .adapters import nflverse, sleeper
     from .snapshot import (
         SNAPSHOTS_DIR,
         FantasyProsRankingsSource,
@@ -446,12 +447,28 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
         sources.append(FantasyProsRankingsSource())
 
     print(f"Snapshotting {[s.name for s in sources]} (season {season}) ...")
-    results = run(sources, date=args.date, force=args.force)
+    # A weekly capture of a current-only source must ask the source today, not read the copy
+    # an earlier run left on disk (that is how 2027-dated files came to hold 2026 rankings).
+    # The switches go back afterwards: this command may share a process with a caller.
+    previous_projections_refresh = sleeper.PROJECTIONS_REFRESH
+    sleeper.PROJECTIONS_REFRESH = True
+    try:
+        with nflverse.refreshing(guard_empty=True):
+            results = run(sources, date=args.date, force=args.force)
+    finally:
+        sleeper.PROJECTIONS_REFRESH = previous_projections_refresh
+    refused = 0
     for r in results:
-        status = "skipped (exists)" if r.skipped else f"{r.rows} rows -> {r.path}"
+        if r.refused is not None:
+            refused += 1
+            status = f"NOT WRITTEN for this date -- {r.refused}"
+        elif r.skipped:
+            status = "skipped (exists)"
+        else:
+            status = f"{r.rows} rows -> {r.path}"
         print(f"  {r.source:<22} {status}")
     print(f"\nArchive root: {SNAPSHOTS_DIR}")
-    return 0
+    return 1 if refused else 0
 
 
 def cmd_anchoring(args: argparse.Namespace) -> int:
@@ -694,6 +711,54 @@ def cmd_draft_quality(args: argparse.Namespace) -> int:
     return 0
 
 
+def _refresh_byes_and_usage(seasons: Sequence[int]) -> list[tuple[str, str, str]]:
+    """Load what `warm_board` loads after the board, once per distinct season.
+
+    Calls `bye_consistency` directly: `bye_weeks` keeps ONE answer per process whatever the
+    season, so going through it would skip the schedule whenever the process already held an
+    answer. Returns ``(source, verdict, detail)`` for each source that was not usable.
+    """
+    from .draft.usage import load_usage
+    from .server.state import bye_consistency
+
+    problems: list[tuple[str, str, str]] = []
+    for season in seasons:
+        byes: dict[str, int] = {}
+        try:
+            report = bye_consistency(season)
+        except Exception as exc:  # noqa: BLE001 -- reported, never fatal: the boards are built
+            problems.append((f"schedules_{season}", "MISSING", f"{type(exc).__name__}: {exc}"))
+        else:
+            if report["ok"]:
+                byes = dict(report["byes"])
+            elif report["teams"]:  # 0 teams is the empty source, named by its origin below
+                problems.append((f"schedules_{season}", "INCONSISTENT",
+                                 "the byes failed their own consistency check"))
+        usage = load_usage(byes=byes)
+        for name in usage.missing_sources:
+            problems.append((name, "MISSING", "could not be loaded"))
+        del usage  # the depth chart is large; nothing keeps it past this season
+    return problems
+
+
+def _print_refresh_problems(problems: list[tuple[str, str, str]]) -> None:
+    from .adapters import nflverse, sleeper
+
+    found = list(problems)
+    for origins in (nflverse.origins(), sleeper.projection_origins()):
+        for key, origin in sorted(origins.items()):
+            if origin == "empty":
+                found.append((key, "EMPTY", "the upstream answered 0 rows; nothing was written"))
+            elif origin == "disk":
+                found.append((key, "NOT REFRESHED",
+                              "the fetch failed or came back empty; the stored copy was kept"))
+    if not found:
+        return
+    print(f"\n{len(found)} source(s) are missing or empty, so `serve` will not have them:")
+    for name, verdict, detail in found:
+        print(f"  {name:<32} {verdict:<14} {detail}")
+
+
 def cmd_refresh_data(args: argparse.Namespace) -> int:
     """Pull every input the board needs and write it to disk.
 
@@ -701,9 +766,14 @@ def cmd_refresh_data(args: argparse.Namespace) -> int:
     reads what this leaves behind, which is what makes an offline board build possible --
     and draft night survivable when a third-party URL 404s at 8:35pm, as one already did.
 
-    It refreshes by building each league's board, so the cache ends up holding exactly the
+    It refreshes by building each league's board, then by loading what `warm_board` loads after
+    the board (the bye schedule and the usage table), so the cache ends up holding exactly the
     sources `serve` will ask for, at exactly the seasons it will ask for them. A list of
-    keys maintained by hand would drift from that the first time the board changed.
+    keys maintained by hand would drift from that the first time the board changed; the test
+    that compares the two is tests/test_empty_downloads.py.
+
+    A source that is missing or came back empty is named at the end. That is not a failure of
+    the command: the boards were built, and the exit code says so.
     """
     from .adapters import nflverse, sleeper
     from .adapters.cache import FrameCache
@@ -720,12 +790,18 @@ def cmd_refresh_data(args: argparse.Namespace) -> int:
 
     sleeper.PROJECTIONS_REFRESH = True
     try:
-        with nflverse.refreshing():
+        # guard_empty: a source that answers 0 rows (nothing published yet) is reported, not
+        # written, and never replaces a copy that has rows.
+        with nflverse.refreshing(guard_empty=True):
             for cfg in targets:
                 board = build_board(cfg)
                 print(f"  [{cfg.key}] board rebuilt: {len(board.entries)} players")
+            # The sources `warm_board` reads after the board, once per distinct season.
+            usage_problems = _refresh_byes_and_usage(sorted({cfg.season for cfg in targets}))
     finally:
         sleeper.PROJECTIONS_REFRESH = False
+
+    _print_refresh_problems(usage_problems)
 
     entries = FrameCache().manifest()
     print(f"\n{len(entries)} nflverse source(s) on disk:")

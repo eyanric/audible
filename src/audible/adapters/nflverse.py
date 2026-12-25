@@ -31,24 +31,47 @@ log = logging.getLogger("audible.nflverse")
 # the board stopped building entirely, and repeated restarts earn a 429 from GitHub on top.
 
 _REFRESH = False
+# Inside `refreshing(guard_empty=True)`: an answer with 0 rows is never written, and never
+# replaces a stored copy that has rows. See `_cached`.
+_GUARD_EMPTY = False
 # Which keys this process read from disk vs pulled over the network, for /healthz.
+# "empty" is a key whose answer has 0 rows: the board may build from it, but it is not data.
 _ORIGINS: dict[str, str] = {}
+# key -> the empty frame an earlier call got. A source that publishes nothing yet (the
+# schedule in March) is asked once per process, not once per caller, unless a refresh is asked
+# for. Process memory only: nothing empty is ever written to disk. Tests reset it.
+_EMPTY_ANSWERS: dict[str, Any] = {}
 
 
 @contextmanager
-def refreshing() -> Iterator[None]:
-    """Force every loader in this block to go to the network and rewrite its cache."""
-    global _REFRESH
-    previous = _REFRESH
+def refreshing(*, guard_empty: bool = False) -> Iterator[None]:
+    """Force every loader in this block to go to the network.
+
+    Plain ``refreshing()`` is the autopilot's ``fresh=True`` read and behaves as it always
+    has: the answer is written whatever it holds, and an older copy is never put in its place.
+
+    ``guard_empty=True`` is for the deliberate refreshes (`refresh-data`, `snapshot`): an
+    answer with 0 rows is not written and does not replace a stored copy with rows -- the copy
+    is served with a warning, which `origins()` reports as "disk" (and "empty" when nothing
+    better exists).
+    """
+    global _REFRESH, _GUARD_EMPTY
+    previous = (_REFRESH, _GUARD_EMPTY)
     _REFRESH = True
+    _GUARD_EMPTY = guard_empty
     try:
         yield
     finally:
-        _REFRESH = previous
+        _REFRESH, _GUARD_EMPTY = previous
+
+
+def refresh_requested() -> bool:
+    """True inside any `refreshing()` block."""
+    return _REFRESH
 
 
 def origins() -> dict[str, str]:
-    """key -> "disk" | "network" for everything loaded so far in this process."""
+    """key -> "disk" | "network" | "empty" for everything loaded so far in this process."""
     return dict(_ORIGINS)
 
 
@@ -65,19 +88,76 @@ def _key(name: str, *parts: Any) -> str:
     return f"{name}_{suffix}" if suffix else name
 
 
+def _rows(frame: Any) -> int:
+    return int(frame.height)
+
+
 def _cached(key: str, fetch: Callable[[], Any], *, source: str) -> Any:
     """Disk first, network only when the cache is missing or a refresh was asked for.
 
     A network failure with a cached copy present is NOT an error: the copy is the answer.
     That is the whole point -- the board must build with the network unplugged.
+
+    AN EMPTY ANSWER IS NOT A COPY. A source asked before the season's data exists (the
+    schedule in March) answers with 0 rows, and "present means used" then served that in
+    August. So an answer with 0 rows is never written, and a stored frame with 0 rows counts as
+    no copy: it is fetched again. When the fetch gives 0 rows and a stored copy with rows
+    exists, the copy is served with a warning; with none, the empty answer is returned (with a
+    warning) and remembered for this process so the same key is not asked again.
+    """
+    if _REFRESH and not _GUARD_EMPTY:
+        return _cached_fresh(key, fetch, source=source)
+
+    cache = FrameCache()
+    stored = cache.get(key)
+    has_rows = stored is not None and _rows(stored) > 0
+    if not _REFRESH:
+        if has_rows:
+            _ORIGINS[key] = "disk"
+            return stored
+        if key in _EMPTY_ANSWERS:
+            _ORIGINS[key] = "empty"
+            return _EMPTY_ANSWERS[key]
+
+    try:
+        frame = fetch()
+    except Exception as exc:  # noqa: BLE001 -- fall back to any copy we already hold
+        if stored is None:
+            raise
+        log.warning("could not refresh %s (%s); using the cached copy", key, exc)
+        if has_rows:
+            _ORIGINS[key] = "disk"
+        else:
+            _ORIGINS[key] = "empty"
+            if not _REFRESH:
+                _EMPTY_ANSWERS[key] = stored
+        return stored
+
+    if _rows(frame) == 0:
+        if has_rows:
+            log.warning("%s came back empty; keeping the stored copy (%d rows)", key,
+                        _rows(stored))
+            _ORIGINS[key] = "disk"
+            return stored
+        log.warning("%s came back empty (0 rows); nothing written", key)
+        _ORIGINS[key] = "empty"
+        if not _REFRESH:
+            _EMPTY_ANSWERS[key] = frame
+        return frame
+
+    cache.put(key, frame, source=source)
+    _EMPTY_ANSWERS.pop(key, None)
+    _ORIGINS[key] = "network"
+    return frame
+
+
+def _cached_fresh(key: str, fetch: Callable[[], Any], *, source: str) -> Any:
+    """The autopilot's `fresh=True` read, unchanged: network first, any answer is written.
+
+    Not guarded on purpose -- its callers (depth chart and id rows) have always taken the
+    answer as given, an empty one included, and never an older copy in its place.
     """
     cache = FrameCache()
-    if not _REFRESH:
-        frame = cache.get(key)
-        if frame is not None:
-            _ORIGINS[key] = "disk"
-            return frame
-
     try:
         frame = fetch()
     except Exception as exc:  # noqa: BLE001 -- fall back to any copy we already hold
@@ -91,6 +171,7 @@ def _cached(key: str, fetch: Callable[[], Any], *, source: str) -> Any:
     cache.put(key, frame, source=source)
     _ORIGINS[key] = "network"
     return frame
+
 
 # --- upstream breakage workaround -------------------------------------------------------
 # nflreadpy 0.1.5 hardcodes `https://github.com/dynastyprocess/data/raw/master/files/` for its
@@ -158,6 +239,10 @@ def load_weekly_stats(seasons: list[int]) -> list[dict[str, Any]]:
     return player_stats_frame(seasons).to_dicts()
 
 
+def rankings_key(rank_type: str = "draft") -> str:
+    return _key("ff_rankings", rank_type)
+
+
 def load_rankings(rank_type: str = "draft") -> list[dict[str, Any]]:
     """FantasyPros consensus rankings (rank_type: 'draft' | 'week' | 'all').
 
@@ -166,7 +251,7 @@ def load_rankings(rank_type: str = "draft") -> list[dict[str, Any]]:
     nfl = _require_nflreadpy()
     names = {"draft": "db_fpecr_latest", "week": "fp_latest_weekly", "all": "db_fpecr"}
     return _cached(
-        _key("ff_rankings", rank_type),
+        rankings_key(rank_type),
         lambda: _ffverse(
             lambda: nfl.load_ff_rankings(rank_type), names.get(rank_type, "db_fpecr_latest")
         ),
