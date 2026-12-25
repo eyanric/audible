@@ -731,7 +731,8 @@ def start_server(league: str, port: int, state_dir: Path,
     board_expr = "build_board(cfg)" if live_board else f"load_board({league!r})"
     # Usage is pinned in the same fixture as the board. A live board gets live usage, so
     # --live-board stays one honest check against reality rather than a hybrid.
-    usage_expr = ("load_usage()" if live_board else f"load_usage_table({league!r})")
+    usage_expr = ("load_usage(cfg.season - 1, cfg.season)" if live_board
+                  else f"load_usage_table({league!r})")
     usage_import = ("from audible.draft.usage import load_usage" if live_board
                     else "from qa_board_fixture import load_usage_table")
     board_import = ("from audible.draft.board import build_board" if live_board
