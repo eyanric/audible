@@ -51,6 +51,10 @@ PROJECTION_WAIT_MS = 90 * 60 * 1000  # projection-only changes wait until this c
 SCHEDULE_TTL_MS = 6 * 3600 * 1000
 READBACK_ATTEMPTS = 4
 READBACK_INTERVAL_S = 3.0
+# The last NFL week fantasy scores (this season's final); a later scoring period is never
+# written to, whatever ESPN's week fields say. Defined here so the waiver modules, which already
+# import this one, share it without a cycle.
+LAST_SCORING_PERIOD = 17
 
 # Eliminated; it was only ever the write test (pitch section 3, B4). Never written to again.
 READ_ONLY_LEAGUES = frozenset({"espn_danger_zone"})
@@ -440,7 +444,12 @@ def _run_league(run: RunState, config: LeagueConfig) -> None:
         run.notify(config, f"no team for this cookie in {config.key}", [], bucket)
         return
     tier = week.matchup_tier(team_id)
-    writable = config.key not in READ_ONLY_LEAGUES and tier in WRITABLE_PLAYOFF_TIERS
+    season_over = nfl_week > LAST_SCORING_PERIOD
+    writable = (
+        config.key not in READ_ONLY_LEAGUES
+        and tier in WRITABLE_PLAYOFF_TIERS
+        and not season_over
+    )
 
     try:
         roster = adapter.get_roster(config, team_id, nfl_week)
@@ -469,13 +478,19 @@ def _run_league(run: RunState, config: LeagueConfig) -> None:
     move_lines = [_move_line(m, headlines) for m in result.moves]
 
     if not writable:
-        run.console.say(
-            f"{config.key}: read-only this period (matchup tier {tier!r}); "
-            f"{len(result.moves)} move(s) not considered"
+        why = (
+            f"the season is over (scoring period {nfl_week})"
+            if season_over
+            else f"read-only this period (matchup tier {tier!r})"
         )
+        run.console.say(f"{config.key}: {why}; {len(result.moves)} move(s) not considered")
         return
 
     plural = "s" if len(result.moves) != 1 else ""
+    # STOP was read once at the start of the pass; a pass can last minutes (read-backs sleep),
+    # and another process may write STOP in that time. Read it again right before each write.
+    if run.stop_line is None:
+        run.stop_line = read_stop(run.options.state_dir)
     if due and run.stop_line is None and run.options.apply:
         cause = _apply(run, config, adapter, team_id, nfl_week, roster, result)
         if cause is None:

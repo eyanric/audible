@@ -64,6 +64,7 @@ from .run import (
     EXIT_ERROR,
     EXIT_OK,
     EXIT_USAGE,
+    LAST_SCORING_PERIOD,
     READ_ONLY_LEAGUES,
     READBACK_ATTEMPTS,
     READBACK_INTERVAL_S,
@@ -525,7 +526,16 @@ class WaiverService:
         kickoffs = schedule.week_kickoffs(league_week.scoring_period)
         week = claim_week(league_week, kickoffs, now_ms)
         if week is None:
-            self.console.say(f"{config.key}: week {league_week.scoring_period} is under way")
+            if league_week.scoring_period > LAST_SCORING_PERIOD:
+                self.console.say(
+                    f"{config.key}: the season is over (scoring period "
+                    f"{league_week.scoring_period}); no waiver cards"
+                )
+                # a card for the last week that nobody answered must still be closed: it is the
+                # only pass that will ever see its cutoff, and its buttons would stay live
+                self._expire_stale(league, state, now_ms)
+            else:
+                self.console.say(f"{config.key}: week {league_week.scoring_period} is under way")
             return
         bucket = state.week_bucket(week)
         self._expire_stale(league, state, now_ms)
@@ -982,6 +992,8 @@ class WaiverService:
             return FAILED, "Not filed: no NFL schedule", None
         kickoffs = schedule.week_kickoffs(league_week.scoring_period)
         if claim_week(league_week, kickoffs, now) != week:
+            if league_week.scoring_period > LAST_SCORING_PERIOD:
+                return FAILED, "Not filed: the season is over", None
             return FAILED, f"Not filed: week {week} is under way", None
         weeks, tier = counted_weeks(None, league_week, team_id, week)
         if not is_writable_tier(tier):
@@ -1028,6 +1040,7 @@ class WaiverService:
         names: list[str] = []
         skipped: list[str] = []
         cause: str | None = None
+        halted = False  # STOP appeared while the chain was being filed
         for link in snap.links:
             held = next((r for r in book.this_week(key, week) if r.add == link.add_id), None)
             if held is not None:
@@ -1042,6 +1055,12 @@ class WaiverService:
             if not self._cutoff_open(link.cutoff_ms, self.clock()):
                 skipped.append(f"{link.name}: past its cutoff")
                 break  # the rest are not filed either
+            # STOP or STOP-CLAIMS may have been written since the check above (a POST and its
+            # book write take time, and another process writes them): nothing more is added to
+            # the book or sent once either exists.
+            if self._stopped() is not None:
+                halted = True
+                break
             claim = book.add_pending_link(
                 key, week, link.add_id, link.name, drop, snap.drop_name, link.gain,
                 iso_utc(self.clock()) or "",
@@ -1062,12 +1081,21 @@ class WaiverService:
             self._stop_claims(state, config, cause, self.clock())
             return FAILED, f"Stopped: {cause} (check the ESPN app)", ids
         if not ids:
+            if halted:
+                return FAILED, "Not filed: writes are stopped", None
             reason = "; ".join(skipped) or "nothing left to file"
             return FAILED, f"Not filed: {reason}", None
         problem = self._read_back(adapter, config, week, team_id, ids, snap, book)
         if problem is not None:
             self._stop_claims(state, config, problem, self.clock())
             return FAILED, f"Stopped: {problem} (check the ESPN app)", ids
+        if halted:
+            # the reason comes first: the card's text is cut at STATUS_MAX characters
+            text = (
+                f"Filed {len(ids)} of {len(snap.links)} claims (pending); the rest not filed: "
+                f"writes are stopped: {', '.join(names)}; drop {snap.drop_name}"
+            )
+            return FILED, text, ids
         text = f"Filed {len(ids)} claims (pending): {', '.join(names)}; drop {snap.drop_name}"
         return FILED, text, ids
 
@@ -1181,11 +1209,17 @@ class WaiverService:
 
             book = self._fresh_book().this_week(config.key, rec.week)
             by_record = {str(r.id): r for r in book if r.id is not None}
+            link_cutoff = {k.add_id: k.cutoff_ms for k in rec.snapshot.links}
             done = list(rec.logged_ids)
             for claim_id in todo:
+                # each claim waits out ITS add's waiver run: adds of one chain can clear on
+                # different days, and the card's cutoff is only the earliest of them
+                held = by_record.get(claim_id)
+                own = link_cutoff.get(held.add) if held is not None else None
+                own_process_ms = process_ms if own is None else own + CUTOFF_BEFORE_MS
                 fields = self._outcome_fields(
-                    claim_id, week_txs, next_week, by_record.get(claim_id),
-                    waited_out=now_ms >= process_ms + OUTCOME_GRACE_MS,
+                    claim_id, week_txs, next_week, held,
+                    waited_out=now_ms >= own_process_ms + OUTCOME_GRACE_MS,
                 )
                 if fields is None:
                     continue  # not decided yet: look again next pass

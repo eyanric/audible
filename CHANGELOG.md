@@ -15,6 +15,9 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 ### Fixed
 
 - Waiver outcome log: read the outcome from the PROCESS row ESPN writes when waivers run (same team, add and drop, a new id) instead of the filed claim's own row, which stays PENDING forever; a claim with no PROCESS row after six hours is logged `no-outcome-row`, a cancelled claim as cancelled (waiver-claims job 6)
+- Autopilot STOP is read again before each write of a pass: a STOP written during a lineup pass stops the next league's lineup write (its notice says `not made`), and one written between the claims of a chain stops the rest of the chain (the card ends `Filed N of M claims (pending); the rest not filed: writes are stopped`, or `Not filed: writes are stopped` when none was filed) (season-end review F1)
+- Autopilot writes nothing for a scoring period after 17 (`LAST_SCORING_PERIOD`, shared by the lineup run and the waiver service): no lineup write, no week-18 waiver card or claim, a week-17 card left open is still expired and closed, and the notices say the season is over instead of `under way` (season-end review F2)
+- Waiver outcome log: each claim waits for its own add's process time (its link's cutoff plus two hours), so a claim that clears a day after the first is no longer logged `no-outcome-row` before it has run (season-end review F3)
 
 ## [0.5.0] - 2026-12-20
 

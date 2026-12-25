@@ -48,10 +48,9 @@ from .news_factor import (
     role_factor,
 )
 from .projection_history import ProjectionHistory, Reading
+from .run import LAST_SCORING_PERIOD
 from .waivers import MIN_WAIVER_GAIN, STATUS_WAIVERS, add_candidates, hundredths
 
-# The last NFL week fantasy scores; a later scoring period is never counted.
-LAST_SCORING_PERIOD = 17
 DAY_MS = 24 * 60 * 60 * 1000
 ACTIVE_DAYS = 14
 # A rostered player who does not count as a startable body at his position.
@@ -76,12 +75,16 @@ SLOT_OF_POSITION: dict[int, int] = {
 def claim_week(
     league_week: LeagueWeek, kickoffs_of_week: Mapping[int, int | None], now_ms: int
 ) -> int | None:
-    """The scoring period waivers are for, or None when ESPN has not rolled the week yet.
+    """The scoring period waivers are for, or None when there is none to claim for.
 
-    ``kickoffs_of_week`` are the NFL kickoffs of ``league_week.scoring_period``. Once any has
-    passed, that week is under way (ESPN keeps reporting it until it rolls), so a claim now
-    would be for a week already being played: the service tries again next pass.
+    None for a scoring period after ``LAST_SCORING_PERIOD`` (the season is over: fantasy does
+    not score that week), and while ESPN has not rolled the week: ``kickoffs_of_week`` are the
+    NFL kickoffs of ``league_week.scoring_period``, and once any has passed that week is under
+    way (ESPN keeps reporting it until it rolls), so a claim now would be for a week already
+    being played and the service tries again next pass.
     """
+    if league_week.scoring_period > LAST_SCORING_PERIOD:
+        return None
     if any(k is not None and k <= now_ms for k in kickoffs_of_week.values()):
         return None
     return league_week.scoring_period
