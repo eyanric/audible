@@ -1,0 +1,229 @@
+FFF.FFFFFFFFF.F.FFFFFFFFFFFFFF...FFFFF                                   [100%]
+=================================== FAILURES ===================================
+E   AssertionError: a row moved before the second click
+    assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+      Omitting 10 identical items, use -vv to show
+      Differing items:
+      {'bestBody:p086': 4197.46875} != {'bestBody:p086': 4241.46875}
+      {'bestBody:p138': 5737.46875} != {'bestBody:p138': 5781.46875}
+      {'bestBody:p024': 1557.46875} != {'bestBody:p024': 1601.46875}
+      {'bestBody:p033': 1953.46875} != {'bestBody:p033': 1997.46875}...
+      ...Full output truncated (130 lines hidden), use '-vv' to show
+/work/tests/test_ui_pointer.py:384: AssertionError: a row moved before the second click
+E   AssertionError: a row moved before the second click
+    assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+      Omitting 10 identical items, use -vv to show
+      Differing items:
+      {'bestBody:p086': 4197.46875} != {'bestBody:p086': 4241.46875}
+      {'bestBody:p138': 5737.46875} != {'bestBody:p138': 5781.46875}
+      {'bestBody:p024': 1557.46875} != {'bestBody:p024': 1601.46875}
+      {'bestBody:p033': 1953.46875} != {'bestBody:p033': 1997.46875}...
+      ...Full output truncated (130 lines hidden), use '-vv' to show
+/work/tests/test_ui_pointer.py:384: AssertionError: a row moved before the second click
+E   AssertionError: assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+      Omitting 10 identical items, use -vv to show
+      Differing items:
+      {'bestBody:p086': 4197.46875} != {'bestBody:p086': 4241.46875}
+      {'bestBody:p138': 5737.46875} != {'bestBody:p138': 5781.46875}
+      {'bestBody:p024': 1557.46875} != {'bestBody:p024': 1601.46875}
+      {'bestBody:p033': 1953.46875} != {'bestBody:p033': 1997.46875}...
+      ...Full output truncated (130 lines hidden), use '-vv' to show
+/work/tests/test_ui_pointer.py:400: AssertionError: assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+E   AssertionError: assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+      Omitting 10 identical items, use -vv to show
+      Differing items:
+      {'bestBody:p086': 4197.46875} != {'bestBody:p086': 4241.46875}
+      {'bestBody:p138': 5737.46875} != {'bestBody:p138': 5781.46875}
+      {'bestBody:p024': 1557.46875} != {'bestBody:p024': 1601.46875}
+      {'bestBody:p033': 1953.46875} != {'bestBody:p033': 1997.46875}...
+      ...Full output truncated (130 lines hidden), use '-vv' to show
+/work/tests/test_ui_pointer.py:433: AssertionError: assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+E   AssertionError: assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+      Omitting 10 identical items, use -vv to show
+      Differing items:
+      {'bestBody:p086': 4197.46875} != {'bestBody:p086': 4241.46875}
+      {'bestBody:p138': 5737.46875} != {'bestBody:p138': 5781.46875}
+      {'bestBody:p024': 1557.46875} != {'bestBody:p024': 1601.46875}
+      {'bestBody:p033': 1953.46875} != {'bestBody:p033': 1997.46875}...
+      ...Full output truncated (130 lines hidden), use '-vv' to show
+/work/tests/test_ui_pointer.py:433: AssertionError: assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+E   AssertionError: assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+      Omitting 10 identical items, use -vv to show
+      Differing items:
+      {'bestBody:p086': 4197.46875} != {'bestBody:p086': 4241.46875}
+      {'bestBody:p138': 5737.46875} != {'bestBody:p138': 5781.46875}
+      {'bestBody:p024': 1557.46875} != {'bestBody:p024': 1601.46875}
+      {'bestBody:p033': 1953.46875} != {'bestBody:p033': 1997.46875}...
+      ...Full output truncated (130 lines hidden), use '-vv' to show
+/work/tests/test_ui_pointer.py:433: AssertionError: assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+E   AssertionError: assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+      Omitting 10 identical items, use -vv to show
+      Differing items:
+      {'bestBody:p086': 4153.46875} != {'bestBody:p086': 4241.46875}
+      {'bestBody:p138': 5737.46875} != {'bestBody:p138': 5781.46875}
+      {'bestBody:p024': 1513.46875} != {'bestBody:p024': 1601.46875}
+      {'bestBody:p033': 1909.46875} != {'bestBody:p033': 1997.46875}...
+      ...Full output truncated (134 lines hidden), use '-vv' to show
+/work/tests/test_ui_pointer.py:456: AssertionError: assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+E   AssertionError: a row moved before click 2
+    assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+      Omitting 10 identical items, use -vv to show
+      Differing items:
+      {'bestBody:p086': 4197.46875} != {'bestBody:p086': 4241.46875}
+      {'bestBody:p138': 5737.46875} != {'bestBody:p138': 5781.46875}
+      {'bestBody:p024': 1557.46875} != {'bestBody:p024': 1601.46875}
+      {'bestBody:p033': 1953.46875} != {'bestBody:p033': 1997.46875}...
+      ...Full output truncated (130 lines hidden), use '-vv' to show
+/work/tests/test_ui_pointer.py:468: AssertionError: a row moved before click 2
+E   AssertionError: assert 'Player 002' == 'Player 001'
+      - Player 001
+      ?          ^
+      + Player 002
+      ?          ^
+/work/tests/test_ui_pointer.py:487: AssertionError: assert 'Player 002' == 'Player 001'
+E   playwright._impl._errors.TimeoutError: Locator.bounding_box: Timeout 30000ms exceeded.
+    Call log:
+      - waiting for locator("#bestBody tr[data-id='p001'] button.mark")
+/work/.venv/lib/python3.12/site-packages/playwright/_impl/_connection.py:632: playwright._impl._errors.TimeoutError: Locator.bounding_box: Timeout 30000ms exceeded.
+E   AssertionError: assert 'p004' == 'p003'
+      - p003
+      ?    ^
+      + p004
+      ?    ^
+/work/tests/test_ui_pointer.py:521: AssertionError: assert 'p004' == 'p003'
+E   KeyError: 'done'
+/work/tests/test_ui_pointer.py:531: KeyError: 'done'
+E   KeyError: 'done'
+/work/tests/test_ui_pointer.py:561: KeyError: 'done'
+E   KeyError: 'done'
+/work/tests/test_ui_pointer.py:579: KeyError: 'done'
+E   KeyError: 'done'
+/work/tests/test_ui_pointer.py:579: KeyError: 'done'
+E   KeyError: 'done'
+/work/tests/test_ui_pointer.py:579: KeyError: 'done'
+E   KeyError: 'done'
+/work/tests/test_ui_pointer.py:594: KeyError: 'done'
+E   AssertionError: assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+      Omitting 10 identical items, use -vv to show
+      Differing items:
+      {'bestBody:p086': 4197.46875} != {'bestBody:p086': 4241.46875}
+      {'bestBody:p138': 5737.46875} != {'bestBody:p138': 5781.46875}
+      {'bestBody:p024': 1557.46875} != {'bestBody:p024': 1601.46875}
+      {'bestBody:p033': 1953.46875} != {'bestBody:p033': 1997.46875}...
+      ...Full output truncated (130 lines hidden), use '-vv' to show
+/work/tests/test_ui_pointer.py:614: AssertionError: assert {'grabBody:p0...35.96875, ...} == {'grabBody:p0...35.96875, ...}
+E   KeyError: 'done'
+/work/tests/test_ui_pointer.py:624: KeyError: 'done'
+E   KeyError: 'done'
+/work/tests/test_ui_pointer.py:636: KeyError: 'done'
+E   KeyError: 'done'
+/work/tests/test_ui_pointer.py:657: KeyError: 'done'
+E   AssertionError: header/first row moved from (85.796875, 589.46875) to (83, 586.671875)
+    assert (83, 586.671875) == (85.796875, 589.46875)
+      At index 0 diff: 83 != 85.796875
+      Use -v to get more diff
+/work/tests/test_ui_pointer.py:685: AssertionError: header/first row moved from (85.796875, 589.46875) to (83, 586.671875)
+E   AssertionError: 4 picks: a row moved after the first mark
+    assert {'grabBody:94...4.859375, ...} == {'grabBody:68...89.46875, ...}
+      Differing items:
+      {'bestBody:9224': 1226.859375} != {'bestBody:9224': 1249.46875}
+      {'bestBody:8167': 2502.859375} != {'bestBody:8167': 2525.46875}
+      {'bestBody:7523': 4790.859375} != {'bestBody:7523': 4769.46875}
+      {'bestBody:12711': 4922.859375} != {'bestBody:12711': 4901.46875}
+      {'bestBody:7526': 2018.859375} != {'bestBody:7526': 2041.46875}...
+      ...Full output truncated (141 lines hidden), use '-vv' to show
+/work/tests/test_ui_pointer.py:699: AssertionError: 4 picks: a row moved after the first mark
+E   AssertionError: 26 picks: a row moved after the first mark
+    assert {'grabBody:11...35.96875, ...} == {'grabBody:49...: 474.75, ...}
+      Differing items:
+      {'bestBody:8167': 1513.46875} != {'bestBody:8167': 1596.25}
+      {'bestBody:4983': 2393.46875} != {'bestBody:4983': 2476.25}
+      {'bestBody:7523': 4241.46875} != {'bestBody:7523': 4324.25}
+      {'bestBody:12711': 4461.46875} != {'bestBody:12711': 4544.25}
+      {'bestBody:7526': 1029.46875} != {'bestBody:7526': 1112.25}...
+      ...Full output truncated (143 lines hidden), use '-vv' to show
+/work/tests/test_ui_pointer.py:699: AssertionError: 26 picks: a row moved after the first mark
+E   AssertionError: 56 picks: a row moved after the first mark
+    assert {'grabBody:21...7.359375, ...} == {'grabBody:12...3.171875, ...}
+      Differing items:
+      {'bestBody:4983': 1094.859375} != {'bestBody:4983': 1114.671875}
+      {'bestBody:7523': 3338.859375} != {'bestBody:7523': 3358.671875}
+      {'bestBody:12711': 3602.859375} != {'bestBody:12711': 3622.671875}
+      {'bestBody:3678': 4746.859375} != {'bestBody:3678': 4766.671875}
+      {'bestBody:NYG': 5010.859375} != {'bestBody:NYG': 5030.671875}...
+      ...Full output truncated (143 lines hidden), use '-vv' to show
+/work/tests/test_ui_pointer.py:699: AssertionError: 56 picks: a row moved after the first mark
+E   AssertionError: assert '↵ marks Player 001' == '↵ marks Player 005'
+      - ↵ marks Player 005
+      ?                  ^
+      + ↵ marks Player 001
+      ?                  ^
+/work/tests/test_ui_pointer.py:721: AssertionError: assert '↵ marks Player 001' == '↵ marks Player 005'
+E   AssertionError: assert '↵ marks Player 001' == '↵ marks Player 003'
+      - ↵ marks Player 003
+      ?                  ^
+      + ↵ marks Player 001
+      ?                  ^
+/work/tests/test_ui_pointer.py:733: AssertionError: assert '↵ marks Player 001' == '↵ marks Player 003'
+E   AssertionError: {'id': 'p004', 'scope': 'bestBody', 'name': 'Player 004'}
+    assert ('bestBody' == 'bestBody'
+        bestBody and 'p004' == 'p001'
+      - p001
+      ?    ^
+      + p004
+      ?    ^)
+/work/tests/test_ui_pointer.py:779: AssertionError: {'id': 'p004', 'scope': 'bestBody', 'name': 'Player 004'}
+E   AssertionError: {'id': 'p006', 'scope': 'grabBody', 'name': 'Player 006'}
+    assert ('grabBody' == 'bestBody'
+      - bestBody
+      + grabBody)
+/work/tests/test_ui_pointer.py:793: AssertionError: {'id': 'p006', 'scope': 'grabBody', 'name': 'Player 006'}
+E   AssertionError: one press moved from Player 008 to Player 013
+    assert 'p013' == 'p009'
+      - p009
+      + p013
+/work/tests/test_ui_pointer.py:809: AssertionError: one press moved from Player 008 to Player 013
+E   AssertionError: one press moved from Player 008 to Player 160
+    assert 'p160' == 'p007'
+      - p007
+      + p160
+/work/tests/test_ui_pointer.py:809: AssertionError: one press moved from Player 008 to Player 160
+E   AssertionError: one press moved from Player 005 to Player 025
+    assert 'p025' == 'p011'
+      - p011
+      + p025
+/work/tests/test_ui_pointer.py:809: AssertionError: one press moved from Player 005 to Player 025
+=========================== short test summary info ============================
+FAILED tests/test_ui_pointer.py::test_a_double_click_on_one_spot_records_one_player[0]
+FAILED tests/test_ui_pointer.py::test_a_double_click_on_one_spot_records_one_player[150]
+FAILED tests/test_ui_pointer.py::test_a_double_click_on_the_row_marks_once_and_stands_still
+FAILED tests/test_ui_pointer.py::test_two_rows_clicked_in_turn_record_those_two[0]
+FAILED tests/test_ui_pointer.py::test_two_rows_clicked_in_turn_record_those_two[30]
+FAILED tests/test_ui_pointer.py::test_two_rows_clicked_in_turn_record_those_two[150]
+FAILED tests/test_ui_pointer.py::test_two_rows_clicked_with_the_answers_out_record_those_two
+FAILED tests/test_ui_pointer.py::test_three_rows_700_ms_apart_record_those_three
+FAILED tests/test_ui_pointer.py::test_the_centre_column_does_not_move_until_1_2_s_after_the_last_click
+FAILED tests/test_ui_pointer.py::test_a_marked_row_is_dead_to_clicks_and_keys_in_both_lists
+FAILED tests/test_ui_pointer.py::test_enter_on_a_held_row_ends_the_freeze_and_marks_nobody
+FAILED tests/test_ui_pointer.py::test_a_key_that_acts_on_the_lists_ends_the_freeze_then_marks_the_highlight
+FAILED tests/test_ui_pointer.py::test_typing_ends_the_freeze_first[answered]
+FAILED tests/test_ui_pointer.py::test_a_sort_or_a_filter_ends_the_freeze_first[sort]
+FAILED tests/test_ui_pointer.py::test_a_sort_or_a_filter_ends_the_freeze_first[filter]
+FAILED tests/test_ui_pointer.py::test_a_sort_or_a_filter_ends_the_freeze_first[digit]
+FAILED tests/test_ui_pointer.py::test_an_arrow_key_ends_the_freeze_and_moves_one_row_in_the_redrawn_list
+FAILED tests/test_ui_pointer.py::test_a_failed_mark_makes_its_row_live_again_at_once
+FAILED tests/test_ui_pointer.py::test_a_given_up_mark_makes_its_row_live_again_and_ends_the_freeze
+FAILED tests/test_ui_pointer.py::test_a_state_without_a_usable_board_ends_the_freeze_at_once
+FAILED tests/test_ui_pointer.py::test_undo_inside_the_freeze_ends_it_and_the_player_comes_back_live
+FAILED tests/test_ui_pointer.py::test_the_header_does_not_move_when_the_clock_goes_from_a_word_to_a_number
+FAILED tests/test_ui_pointer.py::test_on_the_pinned_board_two_rows_clicked_record_those_two[4]
+FAILED tests/test_ui_pointer.py::test_on_the_pinned_board_two_rows_clicked_record_those_two[26]
+FAILED tests/test_ui_pointer.py::test_on_the_pinned_board_two_rows_clicked_record_those_two[56]
+FAILED tests/test_ui_pointer.py::test_enter_marks_the_grab_row_the_arrow_moved_the_highlight_to
+FAILED tests/test_ui_pointer.py::test_enter_marks_the_grab_row_that_was_clicked
+FAILED tests/test_ui_pointer.py::test_a_repaint_that_takes_the_highlighted_match_moves_it_to_the_first_match
+FAILED tests/test_ui_pointer.py::test_a_repaint_never_puts_the_highlight_into_grab_now_under_a_query
+FAILED tests/test_ui_pointer.py::test_one_arrow_press_moves_one_row_after_picks_above
+FAILED tests/test_ui_pointer.py::test_one_arrow_press_moves_one_row_after_a_sort
+FAILED tests/test_ui_pointer.py::test_one_arrow_press_moves_one_row_after_a_filter
+32 failed, 6 passed in 50.90s

@@ -1,0 +1,13 @@
+......................................                                   [100%]
+============================= slowest 10 durations =============================
+2.86s setup    tests/test_ui_pointer.py::test_a_double_click_on_one_spot_records_one_player[0]
+2.08s setup    tests/test_ui_pointer.py::test_on_the_pinned_board_two_rows_clicked_record_those_two[56]
+2.07s setup    tests/test_ui_pointer.py::test_on_the_pinned_board_two_rows_clicked_record_those_two[26]
+1.91s setup    tests/test_ui_pointer.py::test_on_the_pinned_board_two_rows_clicked_record_those_two[4]
+0.50s call     tests/test_ui_pointer.py::test_on_the_pinned_board_two_rows_clicked_record_those_two[56]
+0.47s call     tests/test_ui_pointer.py::test_on_the_pinned_board_two_rows_clicked_record_those_two[26]
+0.45s call     tests/test_ui_pointer.py::test_on_the_pinned_board_two_rows_clicked_record_those_two[4]
+0.43s teardown tests/test_ui_pointer.py::test_one_arrow_press_moves_one_row_after_a_filter
+0.27s call     tests/test_ui_pointer.py::test_a_state_without_a_usable_board_ends_the_freeze_at_once
+0.26s call     tests/test_ui_pointer.py::test_undo_inside_the_freeze_ends_it_and_the_player_comes_back_live
+38 passed in 22.34s
