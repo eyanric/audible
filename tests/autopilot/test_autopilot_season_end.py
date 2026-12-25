@@ -4,6 +4,10 @@ F1  STOP is read again before each write of a pass, not once per pass.
 F2  Nothing is written for a scoring period after the last one (17).
 F3  A claim is logged only after its OWN process time, not the card's earliest one.
 
+docs/reviews/autopilot-rehearsal-2026-12-25.md:
+F1  `waivers` stops for a scoring period after 17 too, before it reads or files anything.
+F3  The outcome of a claim that was filed is logged even if its card ended `failed`.
+
 Offline. League ids here are made up (the real ones are swapped out of the configs for the run);
 ESPN, the relay and the news API are the repository's fakes.
 """
@@ -102,7 +106,11 @@ def test_f1a_stop_written_mid_pass_stops_the_next_leagues_lineup(
     assert second.slots()[201] == 2  # the second league's starter was not benched
     out = capsys.readouterr().out
     assert out.count("lineup moves made") == 1
-    assert "lineup moves not made, week 16 (writes stopped: 2026-12-27T16:00:00Z other-pass" in out
+    # the first line names the first player out and in (F5), then the STOP suffix
+    assert (
+        "lineup moves not made, week 16: Fixture RB One out, Fixture RB Three in"
+        " (writes stopped: 2026-12-27T16:00:00Z other-pass"
+    ) in out
     assert (state_dir / "STOP").read_text(encoding="utf-8").count("\n") == 1  # no second STOP
 
 
@@ -298,3 +306,70 @@ def test_f3_a_claim_with_no_outcome_row_is_logged_after_its_own_grace(tmp_path: 
     rows = {r["claim_id"]: r["status"] for r in rig.log_lines("waiver-outcome")}
     assert rows == {"claim-1": "no-outcome-row", "claim-2": "no-outcome-row"}
 
+
+
+# === docs/reviews/autopilot-rehearsal-2026-12-25.md F1: the older `waivers` command ============
+
+
+def _week_18_free_agents(league: FakeLeague) -> None:
+    league.free_agents = json.loads(json.dumps(league.free_agents).replace(
+        '"scoringPeriodId": 16', '"scoringPeriodId": 18'
+    ))
+
+
+def test_rehearsal_f1_waivers_files_nothing_for_a_scoring_period_after_17(
+    make_net: MakeNet,
+    waivers: Callable[..., int],
+    state_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import audible.autopilot.waiver_run as waiver_run_mod
+
+    real = run_mod.load_all_leagues
+    monkeypatch.setattr(waiver_run_mod, "load_all_leagues", lambda: real())  # made-up ids
+    _in_week(monkeypatch, 18)
+    league = _season_league(FIRST_ID, week=18, matchup_period=17)
+    _week_18_free_agents(league)
+    net = _net_for(make_net(league), 18)  # every week-18 kickoff is still ahead
+
+    assert waivers(net, DAVIS, apply_claims=True) == 0
+
+    assert net.posts == []
+    assert not [g for g in net.gets if g.startswith(("roster", "free_agents"))]  # nothing read
+    assert net.relay == []
+    assert not (state_dir / "claims.json").exists()
+    assert f"{DAVIS}: the season is over (scoring period 18); nothing ranked or filed" in (
+        capsys.readouterr().out
+    )
+
+
+# === F3: a failed card's filed claim is still logged ==========================================
+
+
+def test_rehearsal_f3_a_claim_filed_on_a_failed_card_gets_its_outcome_row(tmp_path: Path) -> None:
+    rig = T.Rig(tmp_path / "state", apply=True)
+    rig.open_card()
+    rig.approve()
+
+    def second_refused() -> None:
+        if len(rig.e.posts) == 2:
+            rig.e.created.pop()  # ESPN created nothing for claim 2 ...
+            rig.e.claim_mode = "http_500"  # ... and answered 500
+
+    rig.e.on_post = second_refused
+    rig.drain()
+    card = rig.rec()
+    assert card.state == FAILED and card.filed_ids == ("claim-1",)
+
+    rig.e.add_process_row("claim-1", "EXECUTED", process_ms=T.PROCESS)
+    rig.clock.ms = T.PROCESS + 7 * T.HOUR
+    for _ in range(3):  # each id is logged once, however many passes look
+        rig.pass_()
+        rig.clock.ms += T.HOUR
+
+    rows = rig.log_lines("waiver-outcome")
+    assert [(r["claim_id"], r["status"], r["ours"]) for r in rows] == [
+        ("claim-1", "EXECUTED", True)
+    ]
+    assert rig.rec().logged_ids == ("claim-1",) and rig.rec().state == FAILED

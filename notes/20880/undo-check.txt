@@ -1,0 +1,20 @@
+F2 keep (notify no longer stores unsent): 4 failed, 29 passed, 1 warning in 0.75s
+    red: test_f2_a_notice_the_relay_refused_arrives_later_exactly_once, test_f2_a_kept_notice_is_not_built_a_second_time, test_f2_a_4xx_skips_that_notice_and_any_other_failure_stops_the_rest, test_f2_the_service_sends_what_is_kept_at_the_start_of_a_pass_even_under_stop
+F2 flush at start of run_lineup removed: 5 failed, 28 passed, 1 warning in 0.76s
+    red: test_f2_a_notice_the_relay_refused_arrives_later_exactly_once, test_f2_a_kept_notice_is_not_built_a_second_time, test_f2_a_4xx_skips_that_notice_and_any_other_failure_stops_the_rest, test_f2_notices_older_than_48_hours_are_dropped_with_a_line, test_f2_at_most_20_are_kept_the_oldest_dropped_with_a_line
+F2 flush at start of run_waivers removed: 1 failed, 32 passed, 1 warning in 0.76s
+    red: test_f2_the_waiver_run_sends_what_is_kept_before_it_reads_anything
+F2 flush at start of run_pass removed: 1 failed, 32 passed, 1 warning in 0.78s
+    red: test_f2_the_service_sends_what_is_kept_at_the_start_of_a_pass_even_under_stop
+F5 first line without the players: 6 failed, 60 passed, 1 warning in 1.23s
+    red: test_f5_two_different_changes_have_different_titles_the_same_change_the_same, test_f5_not_made_and_dry_run_notices_name_the_players_before_any_stop_suffix, test_f5_a_single_move_names_the_player_in_and_more_moves_are_counted, test_f5_the_questionable_notice_names_its_first_player, test_guard_move_is_written_and_read_back, test_move_notice_title_is_first_line
+F6 a refusal is treated as maybe-made: 6 failed, 27 passed, 1 warning in 0.79s
+    red: test_f6_a_refused_write_says_nobody_was_moved[400], test_f6_a_refused_write_says_nobody_was_moved[401], test_f6_a_refused_write_says_nobody_was_moved[404], test_f6_a_refused_write_says_nobody_was_moved[409], test_f6_a_refused_write_says_nobody_was_moved[422], test_f6_a_refused_write_says_nobody_was_moved[499]
+F6 everything is treated as refused: 7 failed, 26 passed, 1 warning in 0.76s
+    red: test_f6_any_other_answer_says_the_change_may_have_been_made[301], test_f6_any_other_answer_says_the_change_may_have_been_made[302], test_f6_any_other_answer_says_the_change_may_have_been_made[408], test_f6_any_other_answer_says_the_change_may_have_been_made[500], test_f6_any_other_answer_says_the_change_may_have_been_made[502], test_f6_any_other_answer_says_the_change_may_have_been_made[503] ...
+F3(lineup) a moved player is "left in" again: 2 failed, 31 passed, 1 warning in 0.76s
+    red: test_f3_a_player_who_is_moved_into_a_slot_is_planned_not_left_in, test_f3_the_same_line_is_built_in_a_dry_run_and_under_stop
+F3(outcomes) only filed cards are read: 1 failed, 11 passed, 1 warning in 0.73s
+    red: test_rehearsal_f3_a_claim_filed_on_a_failed_card_gets_its_outcome_row
+F1 waivers cap removed: 1 failed, 11 passed, 1 warning in 0.73s
+    red: test_rehearsal_f1_waivers_files_nothing_for_a_scoring_period_after_17

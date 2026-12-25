@@ -1,0 +1,3 @@
+/work/tests/autopilot/test_autopilot_season_end.py:334: AssertionError: assert [('https://lm...0001}', ...})] == []
+/work/tests/autopilot/test_autopilot_season_end.py:368: AssertionError: assert [] == [('claim-1', ...CUTED', True)]
+2 failed, 10 passed, 1 warning in 0.79s
