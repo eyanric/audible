@@ -205,6 +205,14 @@ class LeagueConfig(BaseModel):
                 raise ValueError(
                     f"slot {slot!r} references unknown positions {sorted(unknown)}"
                 )
+        # A key that is not one of this league's positions never matches a player, so the
+        # override would silently not apply (`Rb` scoring every back on the base table).
+        for position in self.scoring_by_position:
+            if position not in self.positions:
+                raise ValueError(
+                    f"scoring_by_position key {position!r} is not a position of this league; "
+                    f"it may be one of {', '.join(sorted(self.positions))}"
+                )
         return self
 
     @property

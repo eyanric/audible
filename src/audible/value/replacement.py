@@ -139,13 +139,34 @@ def rostered_counts(
     if not demand:
         return counts
 
+    shares: dict[str, int] = {}
     placed = 0
     for i, pos in enumerate(depth):
         # The last (smallest) position absorbs the rounding so the bench is spent exactly.
         share = bench - placed if i == len(depth) - 1 else round(bench * counts[pos] / demand)
-        counts[pos] += share
+        shares[pos] = share
         placed += share
+    if shares[depth[-1]] < 0:
+        # Four or more near-equal positions: the rounded shares overshoot the bench and the
+        # remainder goes below zero, which drops a position under its own starters (a starter
+        # becomes "replacement") or indexes past the pool. Share the whole bench by largest
+        # remainder instead. Only here: doing it everywhere would move today's boards.
+        shares = _largest_remainder(bench, {pos: counts[pos] for pos in depth})
+    for pos, share in shares.items():
+        counts[pos] += share
     return counts
+
+
+def _largest_remainder(total: int, demand: dict[str, int]) -> dict[str, int]:
+    """Split *total* in proportion to *demand*: whole parts first, then one spare unit each
+    to the largest fractions, ties by position name. Never negative; always sums to *total*."""
+    weight = sum(demand.values())
+    whole = {pos: total * d // weight for pos, d in demand.items()}
+    # Same denominator for every position, so the integer remainder orders the fractions exactly.
+    by_fraction = sorted(demand, key=lambda pos: (-(total * demand[pos] % weight), pos))
+    for pos in by_fraction[: total - sum(whole.values())]:
+        whole[pos] += 1
+    return whole
 
 
 def replacement_levels(
