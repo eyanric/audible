@@ -1,0 +1,102 @@
+_____________________ test_a_slate_shorter_by_five_is_held _____________________
+E       AssertionError: assert 35 == 40
+_____________ test_an_empty_slate_in_the_middle_of_a_draft_is_held _____________
+E       AssertionError: assert 0 == 40
+___________ test_a_short_slate_leaves_the_hand_picks_where_they_are ____________
+E       AssertionError: assert [('p301', 1, ...'p302', 2, 2)] == [('p301', 25,...p302', 26, 6)]
+_______ test_an_espn_body_without_draft_detail_does_not_rewind_the_draft _______
+E       AssertionError: assert 0 == 24
+__________ test_an_empty_slate_with_status_complete_is_never_accepted __________
+E       AssertionError: assert 0 == 40
+________________ test_one_pick_undone_to_none_is_never_accepted ________________
+E       AssertionError: assert [] == ['p001']
+______ test_a_held_slate_does_not_take_over_pre_draft_but_takes_the_rest _______
+E       AssertionError: assert 'pre_draft' == 'drafting'
+________________ test_a_rounds_change_is_applied_during_a_hold _________________
+E       AssertionError: assert 0 == 40
+E       AssertionError: assert 35 == 40
+__________ test_the_same_rollback_is_accepted_on_the_third_equal_poll __________
+E       AssertionError: assert 35 == 40
+_________________ test_short_lists_that_disagree_do_not_add_up _________________
+E       AssertionError: assert 35 == 40
+____________________ test_a_full_poll_between_ends_the_run _____________________
+E       AssertionError: assert 35 == 40
+__________ test_a_reset_is_accepted_after_sixty_empty_pre_draft_polls __________
+E       AssertionError: assert 0 == 40
+______ test_the_sixty_empty_polls_must_be_in_a_row_with_status_pre_draft _______
+E       AssertionError: assert 0 == 40
+______ test_a_poll_that_carries_no_status_does_not_break_a_pre_draft_run _______
+E       AssertionError: assert 0 == 40
+________ test_a_hold_warns_when_it_starts_and_when_it_ends_not_per_poll ________
+E           AssertionError: one warning when the hold starts
+E           assert 0 == 1
+______ test_a_mistyped_hand_pick_is_taken_out_at_the_second_contradiction ______
+E       AssertionError: the true clock
+E       assert (47, 7, 10) == (46, 6, 11)
+_______ test_the_contradiction_count_is_dropped_when_the_pick_is_undone ________
+E       AttributeError: 'DraftSession' object has no attribute 'manual_contradictions'
+E       AttributeError: 'DraftSession' object has no attribute 'manual_contradictions'
+______ test_hand_picks_pushed_past_the_last_pick_are_recorded_not_dropped ______
+E       AssertionError: assert [] == ['p398', 'p399']
+E       AssertionError: assert (5, 'config_pin') == (3, 'draft_order')
+________________ test_a_restart_does_not_freeze_the_pin_either _________________
+E       AssertionError: assert (5, 'config_pin') == (3, 'draft_order')
+E       AssertionError: assert (7, 'draft_order') == (3, 'override')
+E       AssertionError: assert (7, 'pick_order') == (3, 'override')
+___________ test_the_drift_line_names_the_seat_that_is_really_served ___________
+E       AssertionError: assert (5, 'config_pin') == (3, 'draft_order')
+E       AssertionError: ['SEAT DRIFT: pinned slot 5 but the platform says 6. Serving 6 (draft_order) -- the platform is winning; the config pin is stale and should be corrected. Verify the draft room 
+E       assert (1 == 1 and 'Serving 3 (draft_order)' in 'SEAT DRIFT: pinned slot 5 but the platform says 6. Serving 6 (draft_order) -- the platform is winning; the config pin is stale and should be co
+___________ test_the_served_state_names_the_path_the_seat_came_from ____________
+_______________ test_seat_drift_is_logged_when_the_PLATFORM_wins _______________
+_______ test_an_out_of_range_derived_seat_is_ignored_and_the_pin_carries _______
+____ test_an_update_that_only_has_the_pin_does_not_replace_a_platform_seat _____
+__________ test_an_override_seat_is_frozen_against_a_platform_answer ___________
+_____ test_a_platform_seat_stays_put_when_the_platform_moves_it_mid_draft ______
+PASSED tests/test_draft_slate_rules.py::test_a_slate_shorter_by_one_is_taken_at_once
+PASSED tests/test_draft_slate_rules.py::test_a_new_draft_id_takes_its_short_list_at_once
+PASSED tests/test_draft_slate_rules.py::test_a_mirror_that_missed_one_pick_keeps_every_right_hand_pick
+PASSED tests/test_draft_slate_rules.py::test_mark_taken_on_a_full_draft_records_nothing
+PASSED tests/test_seat_precedence.py::test_a_config_pin_that_disagrees_LOSES_to_the_live_pick_order
+PASSED tests/test_seat_precedence.py::test_a_config_pin_is_CARRIED_when_the_platform_cannot_say
+PASSED tests/test_seat_precedence.py::test_an_explicit_slot_flag_still_outranks_the_platform
+PASSED tests/test_seat_precedence.py::test_an_agreeing_pin_reports_the_derived_source_not_the_pin
+PASSED tests/test_seat_precedence.py::test_no_pin_and_no_derivation_is_unresolved
+PASSED tests/test_seat_precedence.py::test_sleeper_draft_order_beats_a_config_pin
+PASSED tests/test_seat_precedence.py::test_sleeper_carries_the_pin_before_the_draft_opens
+PASSED tests/test_seat_precedence.py::test_sleeper_explicit_override_still_wins
+PASSED tests/test_seat_precedence.py::test_the_served_state_names_the_path_the_seat_came_from
+PASSED tests/test_seat_precedence.py::test_build_sync_actually_receives_the_config_fallback
+PASSED tests/test_seat_precedence.py::test_seat_drift_is_logged_when_the_PLATFORM_wins
+PASSED tests/test_seat_precedence.py::test_an_out_of_range_derived_seat_is_ignored_and_the_pin_carries
+PASSED tests/test_seat_precedence.py::test_the_seat_is_frozen_once_the_draft_is_in_progress
+PASSED tests/test_seat_precedence.py::test_an_update_that_only_has_the_pin_does_not_replace_a_platform_seat
+PASSED tests/test_seat_precedence.py::test_an_override_seat_is_frozen_against_a_platform_answer
+PASSED tests/test_seat_precedence.py::test_a_platform_seat_stays_put_when_the_platform_moves_it_mid_draft
+FAILED tests/test_draft_slate_rules.py::test_a_slate_shorter_by_five_is_held
+FAILED tests/test_draft_slate_rules.py::test_an_empty_slate_in_the_middle_of_a_draft_is_held
+FAILED tests/test_draft_slate_rules.py::test_a_short_slate_leaves_the_hand_picks_where_they_are
+FAILED tests/test_draft_slate_rules.py::test_an_espn_body_without_draft_detail_does_not_rewind_the_draft
+FAILED tests/test_draft_slate_rules.py::test_an_empty_slate_with_status_complete_is_never_accepted
+FAILED tests/test_draft_slate_rules.py::test_one_pick_undone_to_none_is_never_accepted
+FAILED tests/test_draft_slate_rules.py::test_a_held_slate_does_not_take_over_pre_draft_but_takes_the_rest
+FAILED tests/test_draft_slate_rules.py::test_a_rounds_change_is_applied_during_a_hold
+FAILED tests/test_draft_slate_rules.py::test_a_rollback_of_five_picks_followed_by_a_pick_every_poll_is_accepted_on_the_third
+FAILED tests/test_draft_slate_rules.py::test_the_same_rollback_is_accepted_on_the_third_equal_poll
+FAILED tests/test_draft_slate_rules.py::test_short_lists_that_disagree_do_not_add_up
+FAILED tests/test_draft_slate_rules.py::test_a_full_poll_between_ends_the_run
+FAILED tests/test_draft_slate_rules.py::test_a_reset_is_accepted_after_sixty_empty_pre_draft_polls
+FAILED tests/test_draft_slate_rules.py::test_the_sixty_empty_polls_must_be_in_a_row_with_status_pre_draft
+FAILED tests/test_draft_slate_rules.py::test_a_poll_that_carries_no_status_does_not_break_a_pre_draft_run
+FAILED tests/test_draft_slate_rules.py::test_a_hold_warns_when_it_starts_and_when_it_ends_not_per_poll
+FAILED tests/test_draft_slate_rules.py::test_a_mistyped_hand_pick_is_taken_out_at_the_second_contradiction
+FAILED tests/test_draft_slate_rules.py::test_the_contradiction_count_is_dropped_when_the_pick_is_undone
+FAILED tests/test_draft_slate_rules.py::test_the_contradiction_count_survives_a_restart_and_a_file_without_it_reads_as_zero
+FAILED tests/test_draft_slate_rules.py::test_hand_picks_pushed_past_the_last_pick_are_recorded_not_dropped
+FAILED tests/test_seat_precedence.py::test_a_config_pin_gives_way_to_the_draft_order_that_arrives_with_the_opening
+FAILED tests/test_seat_precedence.py::test_a_restart_does_not_freeze_the_pin_either
+FAILED tests/test_seat_precedence.py::test_an_explicit_slot_at_this_start_replaces_a_restored_seat_while_the_draft_runs
+FAILED tests/test_seat_precedence.py::test_an_explicit_slot_replaces_a_restored_seat_on_the_first_update_of_any_sync
+FAILED tests/test_seat_precedence.py::test_the_drift_line_names_the_seat_that_is_really_served
+FAILED tests/test_seat_precedence.py::test_both_seat_lines_name_the_frozen_seat_when_the_platform_disagrees_with_it
+26 failed, 20 passed in 1.72s
