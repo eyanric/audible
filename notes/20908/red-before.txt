@@ -1,0 +1,190 @@
+FFFFFFFFFFFFFFFFFFFFFFFFF.FFFFFFFFF.....FFF.FFFFFFF.FFFFFF.F..           [100%]
+=================================== FAILURES ===================================
+E   KeyError: 'picks_stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:98: KeyError: 'picks_stale'
+E   KeyError: 'picks_stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:98: KeyError: 'picks_stale'
+E   KeyError: 'picks_stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:98: KeyError: 'picks_stale'
+E   KeyError: 'picks_stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:98: KeyError: 'picks_stale'
+E   KeyError: 'picks_stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:98: KeyError: 'picks_stale'
+E   KeyError: 'picks_stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:98: KeyError: 'picks_stale'
+E   KeyError: 'picks_stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:98: KeyError: 'picks_stale'
+E   KeyError: 'picks_stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:98: KeyError: 'picks_stale'
+E   KeyError: 'picks_stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:98: KeyError: 'picks_stale'
+E   KeyError: 'picks_stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:114: KeyError: 'picks_stale'
+E   AssertionError: assert ('unconfirmed' in 'Data is 45s old (failing). Treat availability as unconfirmed and check the draft room before acting.' and 'no pick has arrived' in 'data is 45s old (failing). treat availability as unconfirmed and check the draft room before acting.')
+     +  where 'data is 45s old (failing). treat availability as unconfirmed and check the draft room before acting.' = <built-in method lower of str object at 0x7ff05c133090>()
+     +    where <built-in method lower of str object at 0x7ff05c133090> = 'Data is 45s old (failing). Treat availability as unconfirmed and check the draft room before acting.'.lower
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:127: AssertionError: assert ('unconfirmed' in 'Data is 45s old (failing). Treat availability as unconfirmed and check the draft room before acting.' and 'no pick has arrived' in 'data is 45s old (failing). treat availability as unconfirmed and check the draft room before acting.')
+E   KeyError: 'picks_stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:136: KeyError: 'picks_stale'
+E   KeyError: 'stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:165: KeyError: 'stale'
+E   KeyError: 'stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:165: KeyError: 'stale'
+E   KeyError: 'stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:165: KeyError: 'stale'
+E   KeyError: 'stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:165: KeyError: 'stale'
+E   KeyError: 'stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:165: KeyError: 'stale'
+E   KeyError: 'stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:165: KeyError: 'stale'
+E   KeyError: 'stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:165: KeyError: 'stale'
+E   KeyError: 'stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:165: KeyError: 'stale'
+E   KeyError: 'stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:165: KeyError: 'stale'
+E   KeyError: 'stale'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:178: KeyError: 'stale'
+E   AssertionError: assert 'usage_degraded' in {'age_seconds': None, 'status': 'starting', 'last_success': None, 'warning': 'NEVER SYNCED (starting) -- no successful update since start. Nothing here reflects the live draft room; enter picks by hand.'}
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:190: AssertionError: assert 'usage_degraded' in {'age_seconds': None, 'status': 'starting', 'last_success': None, 'warning': 'NEVER SYNCED (starting) -- no successful update since start. Nothing here reflects the live draft room; enter picks by hand.'}
+E   KeyError: 'board_ready'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:204: KeyError: 'board_ready'
+E   KeyError: 'board_ready'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:215: KeyError: 'board_ready'
+E   assert True is False
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:239: assert True is False
+E   assert True is False
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:239: assert True is False
+E   assert True is False
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:239: assert True is False
+E   assert True is False
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:254: assert True is False
+E   assert True is False
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:254: assert True is False
+E   assert True is False
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:254: assert True is False
+E   assert True is False
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:254: assert True is False
+E   assert True is False
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:254: assert True is False
+E   assert True is False
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:265: assert True is False
+E   AssertionError: assert False
+     +  where False = <built-in method startswith of str object at 0x7ff023d59270>('Player 050 is available again')
+     +    where <built-in method startswith of str object at 0x7ff023d59270> = 'p050 is available again'.startswith
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:305: AssertionError: assert False
+E   AssertionError: assert 'Player 054 is now pick 24 (seat 4, mine)' in 'p051 is available again'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:322: AssertionError: assert 'Player 054 is now pick 24 (seat 4, mine)' in 'p051 is available again'
+E   AssertionError: assert 'p051 is available again' == 'Player 051 i...ailable again'
+      
+      - Player 051 is available again
+      ? ^^^^^^^
+      + p051 is available again
+      ? ^
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:329: AssertionError: assert 'p051 is available again' == 'Player 051 i...ailable again'
+E   KeyError: 'seat_resolved'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:352: KeyError: 'seat_resolved'
+E   KeyError: 'seat_resolved'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:364: KeyError: 'seat_resolved'
+E   AssertionError: assert 'more picks ... empty slots' not in 'there are s...nch discount'
+      
+      'more picks than empty slots' is contained here:
+        there are still more picks than empty slots, so roster need neither filters nor reorders; grab-now players (the market says they will be gone before my next pick) come first, then league value discounted for depth (the weeks he would actually start) and for bye collisions with my roster; ties go to the lower vorp rank; a kicker or defence never moves up because of another player's bench discount
+      ?                 +++++++++++++++++++++++++++
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:375: AssertionError: assert 'more picks ... empty slots' not in 'there are s...nch discount'
+E   AssertionError: assert 'fills an un...tarting slot' not in 'VORP #21 (c...tarting slot'
+      
+      'fills an unfilled starting slot' is contained here:
+        VORP #21 (consensus #21); fills an unfilled starting slot
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:385: AssertionError: assert 'fills an un...tarting slot' not in 'VORP #21 (c...tarting slot'
+E   AssertionError: assert 'fills_a_need' in 'What to actually draft at my next pick, weighing league value against my unfilled\nstarting slots and against how lik...e to use on the clock. Each row carries a\ndeterministic reason; the ranking is computed in Python, not inferred here.'
+/work/tests/test_mcp_honest.py:398: AssertionError: assert 'fills_a_need' in 'What to actually draft at my next pick, weighing league value against my unfilled\nstarting slots and against how lik...e to use on the clock. Each row carries a\ndeterministic reason; the ranking is computed in Python, not inferred here.'
+E   KeyError: 'seat_resolved'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:406: KeyError: 'seat_resolved'
+E   AssertionError: assert 'only player...e considered' not in 'every remai...nch discount'
+      
+      'only players who fill one are considered' is contained here:
+         slot, so only players who fill one are considered; grab-now players (the market says they will be gone before my next pick) come first, then league value discounted for depth (the weeks he would actually start) and for bye collisions with my roster; ties go to the lower VORP rank; a kicker or defence never moves up because of another player's bench discount
+      ?           ++++++++++++++++++++++++++++++++++++++++
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:450: AssertionError: assert 'only player...e considered' not in 'every remai...nch discount'
+E   AssertionError: Player 060
+    assert ('value' in {'id': 'p060', 'name': 'Player 060', 'position': 'K', 'team': 'XX', ...} and 'vorp' in {'id': 'p060', 'name': 'Player 060', 'position': 'K', 'team': 'XX', ...})
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:490: AssertionError: Player 060
+E   KeyError: 'vorp'
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:504: KeyError: 'vorp'
+E   AssertionError: best_available
+    assert ('`value`' in 'the raw value board: the best players left, in league-value order, ignoring what my\nroster needs. use this to answer..."who should i actually take", use `recommend` instead --\nthis tool will happily put a fourth running back at the top.')
+/work/tests/test_mcp_honest.py:516: AssertionError: best_available
+E   AssertionError: assert ('of his value' not in 'VORP #62 (c... score 55.04'
+      
+      'of his value' is contained here:
+        unts 0.16 of his value because I already hold more WR than I can start; ordered by effective score 55.04
+      ?           ++++++++++++)
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:529: AssertionError: assert ('of his value' not in 'VORP #62 (c... score 55.04'
+E   AssertionError: TB
+    assert ['TB', 'Amon-Ra St. Brown'] == ['TB']
+      
+      Left contains one more item: 'Amon-Ra St. Brown'
+      Use -v to get more diff
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:565: AssertionError: TB
+E   AssertionError: assert ({'asked': 'TB', 'chosen': {'id': 'p042', 'name': 'TB', 'position': 'DEF', 'team': 'TB'}, 'others': [{'id': 'p025', 'na...n': 'WR', 'team': 'DET'}], 'also_drafted': [{'id': 'p007', 'name': 'Pat Bryant', 'position': 'WR', 'team': 'XX', ...}]} is None or [{'id': 'p007...': 'XX', ...}] == []
+      
+      Left contains one more item: {'id': 'p007', 'name': 'Pat Bryant', 'position': 'WR', 'team': 'XX', ...}
+      Use -v to get more diff)
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:576: AssertionError: assert ({'asked': 'TB', 'chosen': {'id': 'p042', 'name': 'TB', 'position': 'DEF', 'team': 'TB'}, 'others': [{'id': 'p025', 'na...n': 'WR', 'team': 'DET'}], 'also_drafted': [{'id': 'p007', 'name': 'Pat Bryant', 'position': 'WR', 'team': 'XX', ...}]} is None or [{'id': 'p007...': 'XX', ...}] == []
+E   AssertionError: assert ['TB', 'Amon-...ike TB Smith'] == ['TB', 'Mike TB Smith']
+      
+      At index 1 diff: 'Amon-Ra St. Brown' != 'Mike TB Smith'
+      Left contains one more item: 'Mike TB Smith'
+      Use -v to get more diff
+------------------------------ Captured log call -------------------------------
+/work/tests/test_mcp_honest.py:595: AssertionError: assert ['TB', 'Amon-...ike TB Smith'] == ['TB', 'Mike TB Smith']
