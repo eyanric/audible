@@ -20,7 +20,9 @@ Two rules the tools cannot break:
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import re
+import unicodedata
+from collections.abc import Iterable, Mapping
 from typing import Annotated, Any, Literal
 
 from fastmcp import FastMCP
@@ -47,6 +49,239 @@ from .state import build_state, served_byes
 # not more useful than 10; it is less useful.
 MAX_ROWS = 25
 DEFAULT_ROWS = 10
+
+
+# -- typed names ---------------------------------------------------------------------------
+# One matcher for `player_lookup` and `compare`, so a name typed the usual way finds the same
+# player in both. Review 2026-12-25 finding 3: a raw substring test missed `Kenneth Walker III`
+# (the board spells him `Kenneth Walker`), `AJ Brown` (`A.J. Brown`), `Cee Dee Lamb`
+# (`CeeDee Lamb`) and every defence, and the answer then said the player "may be drafted".
+
+_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
+_DEF_WORDS = re.compile(r"\b(?:d\s*/\s*st|dst|defen[sc]e|def)\b", re.IGNORECASE)
+
+# (code as the board spells it, city, nickname). The repository's own table
+# (`news/entities.py` TEAM_WORDS) has nicknames only, no cities, and none of it is shaped for
+# a typed "Denver defense", so the 32 teams are written out here once.
+_TEAMS: tuple[tuple[str, str, str], ...] = (
+    ("ARI", "Arizona", "Cardinals"), ("ATL", "Atlanta", "Falcons"),
+    ("BAL", "Baltimore", "Ravens"), ("BUF", "Buffalo", "Bills"),
+    ("CAR", "Carolina", "Panthers"), ("CHI", "Chicago", "Bears"),
+    ("CIN", "Cincinnati", "Bengals"), ("CLE", "Cleveland", "Browns"),
+    ("DAL", "Dallas", "Cowboys"), ("DEN", "Denver", "Broncos"),
+    ("DET", "Detroit", "Lions"), ("GB", "Green Bay", "Packers"),
+    ("HOU", "Houston", "Texans"), ("IND", "Indianapolis", "Colts"),
+    ("JAX", "Jacksonville", "Jaguars"), ("KC", "Kansas City", "Chiefs"),
+    ("LV", "Las Vegas", "Raiders"), ("LAC", "Los Angeles", "Chargers"),
+    ("LAR", "Los Angeles", "Rams"), ("MIA", "Miami", "Dolphins"),
+    ("MIN", "Minnesota", "Vikings"), ("NE", "New England", "Patriots"),
+    ("NO", "New Orleans", "Saints"), ("NYG", "New York", "Giants"),
+    ("NYJ", "New York", "Jets"), ("PHI", "Philadelphia", "Eagles"),
+    ("PIT", "Pittsburgh", "Steelers"), ("SF", "San Francisco", "49ers"),
+    ("SEA", "Seattle", "Seahawks"), ("TB", "Tampa Bay", "Buccaneers"),
+    ("TEN", "Tennessee", "Titans"), ("WAS", "Washington", "Commanders"),
+)
+# Other spellings of a code or nickname that people type and feeds use.
+_TEAM_EXTRA: tuple[tuple[str, str], ...] = (
+    ("JAC", "JAX"), ("WSH", "WAS"), ("niners", "SF"), ("bucs", "TB"), ("pats", "NE"),
+)
+
+
+def _fold(text: str) -> str:
+    """Lower-case, accents gone, periods and apostrophes removed, hyphens and runs of blanks
+    one space. `A.J. Brown` and `AJ Brown` both fold to `aj brown`; `Amon-Ra St. Brown` and
+    `Amon Ra St Brown` both to `amon ra st brown`."""
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(c for c in text if not unicodedata.combining(c)).lower()
+    text = re.sub(r"[.'\u2019`]", "", text)
+    text = re.sub(r"[^a-z0-9]+", " ", text)
+    return text.strip()
+
+
+def _stem(text: str) -> str:
+    """`_fold`, with one trailing Jr/Sr/II/III/IV/V dropped -- on both sides, since the board
+    spells most names without a suffix and people type them with one. A lone suffix word is
+    kept: stripped to nothing it would match every player."""
+    words = _fold(text).split()
+    if len(words) > 1 and words[-1] in _SUFFIXES:
+        words.pop()
+    return " ".join(words)
+
+
+def _team_codes(typed: str) -> frozenset[str]:
+    """The team codes a typed phrase names, or none.
+
+    A city, a nickname, `city nickname`, or a code. The code counts only as the WHOLE typed
+    word (optionally with `defense` / `D/ST` around it): `NO` and `DEN` are parts of `Nolan`
+    and `Denzel`, so they are never looked for inside a name. A city shared by two teams
+    (Los Angeles, New York) names both.
+    """
+    phrase = _fold(_DEF_WORDS.sub(" ", typed))
+    if not phrase:
+        return frozenset()
+    found: set[str] = set()
+    for code, city, nickname in _TEAMS:
+        city_f, nick_f = _fold(city), _fold(nickname)
+        if phrase in (code.lower(), city_f, nick_f, f"{city_f} {nick_f}"):
+            found.add(code)
+    for word, code in _TEAM_EXTRA:
+        if phrase == _fold(word):
+            found.add(code)
+    return frozenset(found)
+
+
+def _match_names(typed: str, rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rows (dicts with `name`, `position`, `team`) that a typed name fits.
+
+    An exact full-name match comes before a partial one; within each, the order given (board
+    order). A defence is found by city, nickname or code. The comparison runs on the folded
+    names, and a second time with every space removed so `Cee Dee Lamb` finds `CeeDee Lamb`.
+    A blank (or punctuation-only) `typed` fits nobody.
+    """
+    q = _stem(typed)
+    if not q:
+        return []
+    q_tight = q.replace(" ", "")
+    codes = _team_codes(typed)
+    exact: list[dict[str, Any]] = []
+    partial: list[dict[str, Any]] = []
+    for row in rows:
+        if row["position"] == "DEF":
+            code = str(row.get("team") or row["name"]).upper()
+            if code in codes or str(row["name"]).upper() in codes:
+                exact.append(row)
+                continue
+        name = _stem(str(row["name"]))
+        tight = name.replace(" ", "")
+        if q == name or q_tight == tight:
+            exact.append(row)
+        elif q in name or q_tight in tight:
+            partial.append(row)
+    return exact + partial
+
+
+# -- the pick feed -------------------------------------------------------------------------
+
+
+def _all_picks(service: CockpitService) -> list[dict[str, Any]]:
+    """Every pick made, synced and by hand, oldest first, joined to the board by id.
+
+    The page keeps a 12-row feed (`state.RECENT_PICKS_LIMIT`); the tools that answer "was he
+    drafted" and "the last N picks" read from here instead, or a pick older than twelve is the
+    same answer as a player who was never on the board. A pick whose id is not on the board is
+    kept, named by the id it was recorded under.
+    """
+    board = service.board
+    by_id = {e.player_id: e for e in board.entries} if board else {}
+    out: list[dict[str, Any]] = []
+    for p in service.session.effective_picks():
+        entry = by_id.get(p.player_id)
+        out.append({
+            "id": p.player_id,
+            "pick_no": p.pick_no,
+            "name": entry.name if entry else p.player_id,
+            "position": entry.position if entry else "?",
+            "team": entry.team if entry else None,
+            "slot": p.draft_slot,
+            "mine": p.draft_slot == service.session.slot,
+        })
+    return out
+
+
+def _drafted_rows(service: CockpitService) -> list[dict[str, Any]]:
+    """`_all_picks` in board order (off-board picks last, by pick number), so a name that fits
+    several drafted players lists them the way it lists the available ones."""
+    board = service.board
+    order = {e.player_id: i for i, e in enumerate(board.entries)} if board else {}
+    far = len(order)
+    return sorted(_all_picks(service), key=lambda r: (order.get(r["id"], far), r["pick_no"]))
+
+
+def _drafted_view(row: dict[str, Any]) -> dict[str, Any]:
+    return {"id": row["id"], "name": row["name"], "position": row["position"],
+            "team": row["team"], "pick_no": row["pick_no"], "by_slot": row["slot"]}
+
+
+def _who(p: Mapping[str, Any]) -> dict[str, Any]:
+    return {"id": p["id"], "name": p["name"], "position": p["position"], "team": p["team"]}
+
+
+def _board_hint(service: CockpitService, text: str) -> str:
+    """Why `text` is not a board id, and the id when it is a player's name."""
+    board = service.board
+    entries = board.entries if board else []
+    rows = [{"id": e.player_id, "name": e.name, "position": e.position, "team": e.team}
+            for e in entries]
+    hits = _match_names(text, rows)
+    exact = [r for r in hits if _stem(r["name"]) == _stem(text)]
+    near = exact or (hits if 0 < len(hits) <= 3 and len(_stem(text)) >= 3 else [])
+    if not near:
+        return ""
+    ids = "; ".join(f"{r['name']} ({r['position']}, {r['team']}) is id {r['id']}"
+                    for r in near[:3])
+    return f" That looks like a name, and the tool takes the id: {ids}."
+
+
+def unknown_id_message(service: CockpitService, text: str) -> str | None:
+    """None when `text` may be marked taken; otherwise why it may not.
+
+    An id is accepted only when it is on the board. With no board built yet there is nothing
+    to check it against and it is accepted, as before. Shared by the `mark_taken` tool and
+    `POST /api/taken` so the two cannot disagree about what a real id is.
+    """
+    board = service.board
+    if board is None:
+        return None
+    if text in {e.player_id for e in board.entries}:
+        return None
+    shown = f"{text!r}" if text.strip() else "an empty id"
+    return (f"{shown} is not on the board, so nothing was recorded."
+            + _board_hint(service, text))
+
+
+def _unchanged_note(service: CockpitService, text: str) -> str:
+    """Why `mark_taken` changed nothing: drafted by sync, marked by hand, or no pick left."""
+    for p in service.session.picks:
+        if p.player_id == text:
+            return f"already drafted at pick {p.pick_no} by sync; nothing to mark"
+    for p in service.session.manual_picks:
+        if p.player_id == text:
+            return f"already marked by hand at pick {p.pick_no}"
+    return "the draft is full: every pick is already made, so there is no pick to record"
+
+
+_POSITION_ALIASES = {
+    "D/ST": "DEF", "DST": "DEF", "DEFENSE": "DEF", "DEFENCE": "DEF", "PK": "K",
+}
+
+
+def _flex_key(text: str) -> str:
+    return re.sub(r"[^A-Z0-9]", "", text.upper())
+
+
+def _position_filter(config: Any, typed: str) -> tuple[frozenset[str] | None, str]:
+    """(positions to keep, or None when `typed` names nothing this league has; the label).
+
+    Valid: a position this league rosters (any case; D/ST, DST, Defense -> DEF; PK -> K), or
+    one of its slots in `slot_eligibility`, which stands for the positions that slot takes.
+    """
+    want = typed.strip().upper()
+    want = _POSITION_ALIASES.get(want, want)
+    if want in config.positions:
+        return frozenset({want}), want
+    for slot, eligible in config.slot_eligibility.items():
+        if _flex_key(slot) == _flex_key(want):
+            return frozenset(eligible), slot
+    return None, want
+
+
+def _position_help(config: Any) -> str:
+    flex = [f"{slot} ({'/'.join(eligible)})" for slot, eligible in config.slot_eligibility.items()
+            if len(eligible) > 1]
+    text = "Positions: " + ", ".join(sorted(config.positions))
+    if flex:
+        text += ". Flex slots: " + ", ".join(flex)
+    return text
 
 
 def _sync(state: dict[str, Any]) -> dict[str, Any]:
@@ -166,6 +401,12 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         if auth_token else None
     )
     mcp: FastMCP = FastMCP(name="audible", auth=auth)
+    # The league's own positions and flex slots, so the parameter says what THIS league takes.
+    position_help = (
+        _position_help(service.config)
+        + ". Any case; D/ST, DST and Defense mean DEF, PK means K; a flex slot returns the "
+          "positions it takes. Anything else returns no players and a note."
+    )
 
     def state() -> dict[str, Any]:
         return build_state(service)
@@ -205,7 +446,10 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
     @mcp.tool
     def best_available(
         limit: Annotated[int, Field(ge=1, le=MAX_ROWS)] = DEFAULT_ROWS,
-        position: Annotated[str | None, Field(description="QB/RB/WR/TE/K/DL/LB/DB")] = None,
+        # `Field` as the DEFAULT, not inside `Annotated`: this module's annotations are strings
+        # (`from __future__ import annotations`) and resolve against module globals, where the
+        # league's `position_help` does not exist; a default is evaluated here, where it does.
+        position: str | None = Field(default=None, description=position_help),
     ) -> dict[str, Any]:
         """The raw value board: the best players left, in league-value order, IGNORING what my
         roster needs. Use this to answer "who is the best player available" or to look at a
@@ -219,17 +463,25 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         # is "how many LBs are available" (1,136).
         view = service.view()
         rows = s["best_available"] if view is None else _full_rows(service, view)
-        if position:
-            want = position.strip().upper()
-            rows = [p for p in rows if p["position"] == want]
+        refusal: str | None = None
+        if position and position.strip():
+            keep, label = _position_filter(service.config, position)
+            if keep is None:
+                # An empty list with no note reads as "none left". A name this league cannot
+                # start is a different answer and has to say so, with the ones it can.
+                rows = []
+                refusal = (f"{position.strip()!r} is not a position in this league. "
+                           + _position_help(service.config) + ".")
+            else:
+                rows = [p for p in rows if p["position"] in keep]
         priced = sum(1 for p in rows if p.get("adp_known"))
         return {
             "players": [_slim(p, **_horizon(s)) for p in rows[:limit]],
             "returned": min(len(rows), limit),
             "available_matching": len(rows),
             "of_which_priced_by_market": priced,
-            "note": ("Players the market does not price are still AVAILABLE; their survival "
-                     "is unknown, not high." if priced < len(rows) else None),
+            "note": refusal or ("Players the market does not price are still AVAILABLE; their "
+                                "survival is unknown, not high." if priced < len(rows) else None),
             "sync": _sync(s),
         }
 
@@ -355,49 +607,116 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
 
     @mcp.tool
     def player_lookup(name: str) -> dict[str, Any]:
-        """Everything known about one player by name (partial matches allowed): all three
-        ranks, survival, flags, and whether he is still available."""
+        """Everything known about one player by name (partial matches allowed; a suffix such as
+        Jr. or III, accents, periods and spacing do not matter; a defence by city, nickname or
+        code): all three ranks, survival, flags, and whether he is still available. Players
+        already drafted that fit the name come back in `already_drafted` with their pick
+        number, also when an available player of the same name fits."""
         s = state()
         if not s.get("board_ready"):
             return _not_ready(s)
-        q = name.strip().lower()
-        view = service.view()  # search the full pool, not the served slice
-        pool = s["best_available"] if view is None else _full_rows(service, view)
-        hits = [p for p in pool if q in p["name"].lower()]
-        if not hits:
-            gone = [p for p in s["recent_picks"] if q in str(p["name"]).lower()]
+        if not _stem(name):
             return {
                 "found": False,
-                "already_drafted": [
-                    {"name": p["name"], "position": p["position"], "pick_no": p["pick_no"],
-                     "by_slot": p["slot"]} for p in gone
-                ],
-                "message": (f"No available player matches {name!r}."
-                            + (" He has already been drafted." if gone else
-                               " He may be drafted, or outside the top of the board.")),
+                "already_drafted": [],
+                "message": "Give a player name to look up; nothing was typed.",
                 "sync": _sync(s),
             }
-        return {"found": True,
-                "matches": [_slim(p, **_horizon(s)) for p in hits[:5]],
-                "sync": _sync(s)}
+        view = service.view()  # search the full pool, not the served slice
+        pool = s["best_available"] if view is None else _full_rows(service, view)
+        hits = _match_names(name, pool)
+        # Every pick made, not the page's 12-row feed: from pick 13 on "drafted" and "was
+        # never on the board" were the same answer. Searched even when someone available fits,
+        # or the star who went at pick 3 is answered with his scrub namesake.
+        gone = _match_names(name, _drafted_rows(service))
+        drafted = [_drafted_view(r) for r in gone[:5]]
+        if not hits:
+            return {
+                "found": False,
+                "already_drafted": drafted,
+                **({"already_drafted_total": len(gone)} if len(gone) > 5 else {}),
+                "message": (
+                    f"No available player matches {name!r}. He has already been drafted."
+                    if gone else
+                    f"{name!r} matched nobody on the board or among the picks made -- check "
+                    "the spelling."
+                ),
+                "sync": _sync(s),
+            }
+        out: dict[str, Any] = {
+            "found": True,
+            "matches": [_slim(p, **_horizon(s)) for p in hits[:5]],
+            "already_drafted": drafted,
+        }
+        if len(hits) > 5:
+            out["total_matches"] = len(hits)
+        if len(gone) > 5:
+            out["already_drafted_total"] = len(gone)
+        if gone:
+            out["note"] = (
+                "A player of this name was also DRAFTED: "
+                + "; ".join(f"{d['name']} ({d['position']}) at pick {d['pick_no']}"
+                            for d in drafted)
+                + ". The matches above are the ones still available."
+            )
+        out["sync"] = _sync(s)
+        return out
 
     @mcp.tool
     def compare(names: Annotated[list[str], Field(min_length=2, max_length=5)]) -> dict[str, Any]:
         """Put 2-5 available players side by side on the same axes, so the tradeoff between
-        them is explicit rather than inferred from separate lookups."""
+        them is explicit rather than inferred from separate lookups. A name that fits several
+        players takes the first and says which others fit (`chosen_among`); a player named
+        twice comes back once; one already drafted is listed under `drafted`."""
         s = state()
         if not s.get("board_ready"):
             return _not_ready(s)
+        if any(not _stem(n) for n in names):
+            return {
+                "players": [],
+                "not_available": [],
+                "message": "Every name must be a player name; an empty one was given, so "
+                           "nothing was compared.",
+                "sync": _sync(s),
+            }
         view = service.view()  # full pool, so a deep player is comparable
         pool = s["best_available"] if view is None else _full_rows(service, view)
-        found, missing = [], []
+        drafted_pool = _drafted_rows(service)
+        found: list[dict[str, Any]] = []
+        missing: list[str] = []
+        drafted_out: list[dict[str, Any]] = []
+        chosen_among: list[dict[str, Any]] = []
+        notes: list[str] = []
+        seen: set[str] = set()
         for n in names:
-            q = n.strip().lower()
-            hit = next((p for p in pool if q in p["name"].lower()), None)
-            (found.append(_slim(hit, **_horizon(s))) if hit else missing.append(n))
+            fits = _match_names(n, pool)
+            gone = _match_names(n, drafted_pool)
+            if not fits:
+                missing.append(n)
+                if gone:
+                    drafted_out.append({"asked": n, **_drafted_view(gone[0])})
+                continue
+            hit = fits[0]
+            if len(fits) > 1 or gone:
+                chosen_among.append({
+                    "asked": n,
+                    "chosen": _who(hit),
+                    "others": [_who(p) for p in fits[1:6]],
+                    **({"others_total": len(fits) - 1} if len(fits) > 6 else {}),
+                    "also_drafted": [_drafted_view(r) for r in gone[:5]],
+                })
+            if hit["id"] in seen:
+                notes.append(f"{n!r} is {hit['name']} ({hit['id']}), who was already named; "
+                             "he is listed once.")
+                continue
+            seen.add(hit["id"])
+            found.append(_slim(hit, **_horizon(s)))
         return {
             "players": found,
             "not_available": missing,
+            "drafted": drafted_out,
+            "chosen_among": chosen_among,
+            "notes": notes,
             "axes": ["consensus_rank", "vorp_rank", "opportunity_rank", "survival_pct",
                      "fills_a_need"],
             "sync": _sync(s),
@@ -428,7 +747,11 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         if not s.get("board_ready"):
             return _not_ready(s)
         return {
-            "picks": s["recent_picks"][:limit],
+            # From every pick made, not the page's 12 rows: `limit` up to 30 means 30.
+            "picks": [
+                {k: r[k] for k in ("pick_no", "name", "position", "team", "slot", "mine")}
+                for r in reversed(_all_picks(service)[-limit:])
+            ],
             "position_counts_last_10": s["counts_last10"],
             "runs": s["runs"],
             "tier_cliffs": s["cliffs"],
@@ -437,17 +760,36 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
 
     # -- local availability override --------------------------------------------
     @mcp.tool
-    def mark_taken(player_id: str) -> dict[str, Any]:
+    def mark_taken(player_id: str, off_board: bool = False) -> dict[str, Any]:
         """Mark a player unavailable in MY LOCAL board only -- nothing is ever written to
         Sleeper or ESPN. This is the fallback when live sync lags or for a league with no
         sync at all. Idempotent, and `undo_taken` fully reverses it. Takes the player `id`
-        from any board tool, not a name."""
-        changed = service.mark_taken(player_id)
+        from any board tool, not a name; an id that is not on the board is refused and
+        nothing is recorded. Set `off_board` ONLY when the room drafted a player who is not
+        on the board at all (a name no board tool returns): the text given is then recorded
+        as that pick so the clock still moves."""
+        text = player_id.strip()
+        refusal = None if off_board and text else unknown_id_message(service, text)
+        if off_board and not text:
+            refusal = "an empty id is not a player, so nothing was recorded."
+        on_board = (
+            service.board is not None
+            and text in {e.player_id for e in service.board.entries}
+        )
+        changed = False if refusal else service.mark_taken(text)
+        if refusal:
+            note = refusal
+        elif changed:
+            note = ("recorded as an off-board pick (not on the board); the clock moved"
+                    if off_board and not on_board and service.board is not None
+                    else "marked unavailable locally")
+        else:
+            note = _unchanged_note(service, text)
         s = state()
         return {
-            "player_id": player_id,
+            "player_id": text,
             "changed": changed,
-            "note": "already marked" if not changed else "marked unavailable locally",
+            "note": note,
             "manual_picks_entered": len(service.session.manual_picks),
             "sync": _sync(s),
         }
@@ -457,9 +799,18 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         """Reverse a `mark_taken`. With no id, reverses the most recent one."""
         undone = service.undo_taken(player_id)
         s = state()
+        if undone is not None:
+            note = f"{undone} is available again"
+        elif player_id is None:
+            note = "nothing to undo"
+        else:
+            marked = [p.player_id for p in service.session.manual_picks]
+            note = (f"{player_id!r} was not marked by hand, so there is nothing to undo."
+                    + (f" Marked by hand: {', '.join(marked)}." if marked else
+                       " Nothing is marked by hand."))
         return {
             "undone": undone,
-            "note": "nothing to undo" if undone is None else f"{undone} is available again",
+            "note": note,
             "manual_picks_entered": len(service.session.manual_picks),
             "sync": _sync(s),
         }
