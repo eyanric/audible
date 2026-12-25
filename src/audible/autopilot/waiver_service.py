@@ -76,6 +76,7 @@ from .run import (
     load_schedule,
     read_stop,
     secrets_for,
+    send_unsent,
 )
 from .waiver_card import (
     APPROVE,
@@ -487,6 +488,9 @@ class WaiverService:
         """One pass over every league. Each league is its own try: one failing never skips the
         next, and the outcome log runs whatever the card work did."""
         now_ms = self.clock()
+        # before any read, early return or STOP check: what the relay refused goes out first
+        with self.notified_lock:
+            send_unsent(self.notified, self.console, self.notify_transport, now_ms)
         for league in self._leagues.values():
             config = league.config
             for step in (self._cards, self._outcomes):
@@ -1210,7 +1214,12 @@ class WaiverService:
         the claim row decides only when no PROCESS row exists but it shows a decided status."""
         config = league.config
         for rec in self.store.records(config.key):
-            if rec.state != FILED or rec.snapshot is None or rec.snapshot.cutoff_ms is None:
+            # a card that ended `failed` after its first claim was filed still has that claim
+            if (
+                rec.state not in (FILED, FAILED)
+                or rec.snapshot is None
+                or rec.snapshot.cutoff_ms is None
+            ):
                 continue
             todo = [i for i in rec.filed_ids if i not in rec.logged_ids]
             process_ms = rec.snapshot.cutoff_ms + CUTOFF_BEFORE_MS

@@ -136,8 +136,11 @@ def test_f1_an_out_starter_on_a_game_with_no_date_is_still_replaced(
     assert [(i["playerId"], i["toLineupSlotId"]) for i in net.posts[0][1]["items"]] == [
         (201, 20), (203, 2),
     ]
-    moves, odd = _moves_and_odd(net.relay)  # the moves notice stays as it was; odd has its own
-    assert _first(moves) == f"Audible {DAVIS_NAME}: 2 lineup moves made, week 16"
+    moves, odd = _moves_and_odd(net.relay)  # the moves notice names its players (F5)
+    assert _first(moves) == (
+        f"Audible {DAVIS_NAME}: 2 lineup moves made, week 16: "
+        "Fixture RB One out, Fixture RB Three in"
+    )
     assert "unknown" not in moves.lower()
     assert "Fixture RB One" in _first(odd) and "week 16" in _first(odd)
 
@@ -189,7 +192,10 @@ def test_f1_a_later_weeks_game_with_no_date_stops_nothing_and_says_nothing(
     assert run(net, DAVIS, apply=True) == 0
 
     assert len(net.posts) == 1
-    assert [_first(n) for n in net.relay] == [f"Audible {DAVIS_NAME}: 2 lineup moves made, week 16"]
+    assert [_first(n) for n in net.relay] == [
+        f"Audible {DAVIS_NAME}: 2 lineup moves made, week 16: "
+        "Fixture RB One out, Fixture RB Three in"
+    ]
 
 
 def test_f1_one_line_per_player_in_one_notice_and_never_a_free_agent(
@@ -562,7 +568,10 @@ def test_f4_the_moves_and_questionable_notices_keep_their_text(
     net = make_net(league)
     assert run(net, DAVIS, apply=True) == 0
     moves, odd = _moves_and_odd(net.relay)
-    assert _first(moves) == f"Audible {DAVIS_NAME}: 2 lineup moves made, week 16"
+    assert _first(moves) == (
+        f"Audible {DAVIS_NAME}: 2 lineup moves made, week 16: "
+        "Fixture RB One out, Fixture RB Three in"
+    )
     assert "QUESTIONABLE: Fixture WR One (WR) kicks off" in moves
     assert "INACTIVE" not in moves and "Fixture WR Two" not in moves
     assert "Fixture WR Two" in _first(odd) and "QUESTIONABLE" not in odd

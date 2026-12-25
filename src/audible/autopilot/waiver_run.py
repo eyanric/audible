@@ -46,6 +46,7 @@ from .run import (
     EXIT_OK,
     EXIT_STOP,
     EXIT_USAGE,
+    LAST_SCORING_PERIOD,
     MODE_APPLY,
     MODE_DRY_RUN,
     MODE_STOPPED,
@@ -59,6 +60,7 @@ from .run import (
     notice_401,
     read_stop,
     secrets_for,
+    send_unsent,
 )
 from .waivers import WaiverPair, WaiverPlan, rank_waivers
 
@@ -316,6 +318,8 @@ def run_waivers(
     book.scrub = state.console.scrub
     run = WaiverRun(state=state, book=book, apply_claims=options.apply_claims)
     try:
+        # before any read or early return: what the relay refused last time goes out first
+        send_unsent(state.notified, state.console, notify_transport, state.now_ms)
         return _run_all(run)
     finally:
         for adapter in state.adapters.values():
@@ -358,6 +362,13 @@ def _run_league(run: WaiverRun, config: LeagueConfig) -> None:
     adapter = state.adapter(config)
     league_week = adapter.get_league_week(config)
     week = league_week.scoring_period
+    if week > LAST_SCORING_PERIOD:
+        # the same rule as the lineup run and the service: nothing is ranked, noticed or filed
+        # for a scoring period after the last one, whatever ESPN's other week fields say
+        state.console.say(
+            f"{config.key}: the season is over (scoring period {week}); nothing ranked or filed"
+        )
+        return
     bucket = state.week_bucket(week)
     team_id = espn_my_team_id(list(league_week.teams), adapter.swid)
     if team_id is None:

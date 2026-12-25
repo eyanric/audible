@@ -58,6 +58,9 @@ PROJECTION_WAIT_MS = 90 * 60 * 1000  # projection-only changes wait until this c
 SCHEDULE_TTL_MS = 6 * 3600 * 1000
 READBACK_ATTEMPTS = 4
 READBACK_INTERVAL_S = 3.0
+# A notice the relay refused is kept this long, and at most this many, to be sent again.
+UNSENT_KEEP_MS = 48 * 3600 * 1000
+UNSENT_MAX = 20
 # The last NFL week fantasy scores (this season's final); a later scoring period is never
 # written to, whatever ESPN's week fields say. Defined here so the waiver modules, which already
 # import this one, share it without a cycle.
@@ -141,26 +144,68 @@ def read_stop(state_dir: Path, name: str = "STOP") -> str | None:
 
 
 def write_stop(
-    state_dir: Path, now: datetime, league: str, cause: str, undo: list[LineupMove]
+    state_dir: Path, now: datetime, league: str, cause: str, undo: list[LineupMove],
+    *, refused: bool = False,
 ) -> str:
-    """Write STOP: first line UTC time, league and cause; then how to undo each moved player."""
+    """Write STOP: first line UTC time, league and cause; then what is known about the moves.
+
+    After an answer that refused the change (``refused``) nobody was moved: the lines say what
+    was not made and there is nothing to undo. After anything else (no answer, an answer that
+    could not be read, a read-back that never matched) the change may have been made, so the
+    lines say to check the ESPN app and how to undo each move if it was.
+    """
     first = f"{now.strftime('%Y-%m-%dT%H:%M:%SZ')} {league} {cause}"
-    lines = [first] + [
-        f"undo: put {m.name} (player {m.player_id}) back in {slot_name(m.from_slot)}"
-        f" (slot {m.from_slot}); the run moved him to {slot_name(m.to_slot)}"
-        for m in undo
-    ]
-    (state_dir / "STOP").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if refused:
+        rest = [
+            f"not made: {m.name} (player {m.player_id}) stays in {slot_name(m.from_slot)}"
+            f" (slot {m.from_slot}); the run asked for {slot_name(m.to_slot)}"
+            for m in undo
+        ]
+    else:
+        rest = ["the change may have been made: check the ESPN app"] + [
+            f"undo: put {m.name} (player {m.player_id}) back in {slot_name(m.from_slot)}"
+            f" (slot {m.from_slot}) if it was made; the run asked to move him to"
+            f" {slot_name(m.to_slot)}"
+            for m in undo
+        ]
+    (state_dir / "STOP").write_text("\n".join([first, *rest]) + "\n", encoding="utf-8")
     return first
+
+
+UNSENT_TIME = "%Y-%m-%dT%H:%M:%SZ"
+
+
+@dataclass(frozen=True, slots=True)
+class Unsent:
+    """A notice the relay has not taken yet: all it needs to be sent again as it was first sent
+    (the relay keys on the title, so the title and priority are kept as first computed)."""
+
+    key: str
+    title: str
+    text: str
+    priority: str
+    first_tried: str  # UTC, as ``UNSENT_TIME`` writes it
+
+    def tried_ms(self) -> int | None:
+        try:
+            tried = datetime.strptime(self.first_tried, UNSENT_TIME).replace(tzinfo=UTC)
+        except ValueError:
+            return None
+        return int(tried.timestamp() * 1000)
 
 
 @dataclass
 class Notified:
-    """What has already been said this week, so a 15-minute dry run cannot repeat itself."""
+    """What has already been said this week, so a 15-minute dry run cannot repeat itself.
+
+    ``unsent`` holds the notices (also in ``texts``, so they count as said) the relay refused;
+    the next pass sends them again. The key is written only when something is kept.
+    """
 
     path: Path
     texts: set[str] = field(default_factory=set[str])
     questionable: set[str] = field(default_factory=set[str])
+    unsent: list[Unsent] = field(default_factory=list[Unsent])
 
     @classmethod
     def load(cls, path: Path) -> Notified:
@@ -176,17 +221,111 @@ class Notified:
                 notified.texts = {str(t) for t in cast("list[object]", texts)}
             if isinstance(qs, list):
                 notified.questionable = {str(q) for q in cast("list[object]", qs)}
+            kept = data.get("unsent")
+            if isinstance(kept, list):
+                for item in cast("list[object]", kept):
+                    entry = _unsent_from_json(item)
+                    if entry is not None and entry.tried_ms() is not None:
+                        notified.unsent.append(entry)
         return notified
 
     def save(self) -> None:
         # A lineup run and a waiver run may share the state dir: one temp name each (the pid),
         # so neither can replace the other's half-written file.
         tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
-        tmp.write_text(
-            json.dumps({"texts": sorted(self.texts), "questionable": sorted(self.questionable)}),
-            encoding="utf-8",
-        )
+        data: dict[str, object] = {
+            "texts": sorted(self.texts), "questionable": sorted(self.questionable)
+        }
+        if self.unsent:
+            data["unsent"] = [
+                {
+                    "key": u.key, "title": u.title, "text": u.text, "priority": u.priority,
+                    "first_tried": u.first_tried,
+                }
+                for u in self.unsent
+            ]
+        tmp.write_text(json.dumps(data), encoding="utf-8")
         tmp.replace(self.path)
+
+
+def _unsent_from_json(item: object) -> Unsent | None:
+    if not isinstance(item, dict):
+        return None
+    row = cast("dict[str, object]", item)
+    values = [row.get(k) for k in ("key", "title", "text", "priority", "first_tried")]
+    if not all(isinstance(v, str) for v in values):
+        return None
+    key, title, text, priority, tried = cast("list[str]", values)
+    return Unsent(key, title, text, priority, tried)
+
+
+def _post_notice(
+    console: Console, transport: httpx.BaseTransport | None, entry: Unsent, body: str
+) -> str:
+    """POST one notice. ``sent``; ``refused`` (a 4xx: this notice will not go, skip it); or
+    ``failed`` (anything else: the relay is not taking notices now)."""
+    url = os.environ.get("AUDIBLE_NOTIFY_URL")
+    if not url:
+        return "failed"
+    try:
+        with httpx.Client(transport=transport, timeout=10.0) as client:
+            client.post(
+                url,
+                content=body.encode("utf-8"),
+                headers={
+                    "Content-Type": "text/plain; charset=utf-8",
+                    # The relay keys a notice by its title; a title-less post would make
+                    # every Audible notice the same condition and drop all but the first.
+                    "X-Title": entry.title,
+                    "X-Priority": entry.priority,
+                },
+            ).raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        console.warn(f"notify failed: {type(exc).__name__}")
+        return "refused" if 400 <= exc.response.status_code < 500 else "failed"
+    except Exception as exc:  # the relay is a courtesy; never fatal, never print its URL
+        console.warn(f"notify failed: {type(exc).__name__}")
+        return "failed"
+    return "sent"
+
+
+def _trim_unsent(notified: Notified, console: Console, now_ms: int) -> None:
+    """Drop what is too old (48 hours) or beyond the newest 20, each with a line on the console.
+    A dropped notice stays in ``texts``: it was said once and is not built again."""
+    kept: list[Unsent] = []
+    for entry in sorted(notified.unsent, key=lambda u: u.tried_ms() or 0):
+        if now_ms - (entry.tried_ms() or 0) > UNSENT_KEEP_MS:
+            console.say(f"dropped an unsent notice (older than 48 hours): {entry.title}")
+        else:
+            kept.append(entry)
+    while len(kept) > UNSENT_MAX:
+        console.say(f"dropped an unsent notice (more than {UNSENT_MAX} kept): {kept.pop(0).title}")
+    if kept != notified.unsent:
+        notified.unsent = kept
+        notified.save()
+
+
+def send_unsent(
+    notified: Notified, console: Console, transport: httpx.BaseTransport | None, now_ms: int
+) -> None:
+    """Send what the relay refused earlier, oldest first, one try each, with ``(sent late, ...)``
+    on the end of the first line. A 4xx skips that notice; any other failure leaves it and the
+    rest for the next pass. Never raises: a notice is a courtesy."""
+    if not os.environ.get("AUDIBLE_NOTIFY_URL") or not notified.unsent:
+        return
+    try:
+        _trim_unsent(notified, console, now_ms)
+        for entry in list(notified.unsent):
+            head, sep, rest = entry.text.partition("\n")
+            body = f"{head} (sent late, first tried {entry.first_tried}){sep}{rest}"
+            outcome = _post_notice(console, transport, entry, body)
+            if outcome == "sent":
+                notified.unsent.remove(entry)
+                notified.save()
+            elif outcome == "failed":
+                return
+    except Exception as exc:
+        console.warn(f"unsent notices not sent: {type(exc).__name__}")
 
 
 # --- schedule cache ----------------------------------------------------------------------
@@ -281,26 +420,22 @@ class RunState:
         if key in self.notified.texts:
             return
         self.notified.texts.add(key)
+        entry = Unsent(
+            key, title, text, "5" if urgent else "3", self.now.astimezone(UTC).strftime(UNSENT_TIME)
+        )
+        url_set = bool(os.environ.get("AUDIBLE_NOTIFY_URL"))
+        if url_set:
+            # kept BEFORE the POST: a relay that refuses it (or a crash) must not lose it
+            self.notified.unsent.append(entry)
         self.notified.save()
         self.console.say(text)
-        url = os.environ.get("AUDIBLE_NOTIFY_URL")
-        if not url:
+        if not url_set:
             return
-        try:
-            with httpx.Client(transport=self.notify_transport, timeout=10.0) as client:
-                client.post(
-                    url,
-                    content=text.encode("utf-8"),
-                    headers={
-                        "Content-Type": "text/plain; charset=utf-8",
-                        # The relay keys a notice by its title; a title-less post would make
-                        # every Audible notice the same condition and drop all but the first.
-                        "X-Title": title,
-                        "X-Priority": "5" if urgent else "3",
-                    },
-                ).raise_for_status()
-        except Exception as exc:  # the relay is a courtesy; never fatal, never print its URL
-            self.console.warn(f"notify failed: {type(exc).__name__}")
+        _trim_unsent(self.notified, self.console, self.now_ms)
+        sent = _post_notice(self.console, self.notify_transport, entry, text) == "sent"
+        if sent and entry in self.notified.unsent:
+            self.notified.unsent.remove(entry)
+            self.notified.save()
 
     def week_bucket(self, week: int | None) -> str:
         if week is not None:
@@ -388,6 +523,8 @@ def run_lineup(
         sleep=sleep,
     )
     try:
+        # before any read or early return: what the relay refused last time goes out first
+        send_unsent(run.notified, run.console, notify_transport, run.now_ms)
         return _run_all(run)
     finally:
         for adapter in run.adapters.values():
@@ -531,35 +668,45 @@ def _run_league(run: RunState, config: LeagueConfig) -> None:
     _odd_notice(run, config, nfl_week, roster, result, bucket)
 
     plural = "s" if len(result.moves) != 1 else ""
+    who = _who_moved(result.moves)
     # STOP was read once at the start of the pass; a pass can last minutes (read-backs sleep),
     # and another process may write STOP in that time. Read it again right before each write.
     if run.stop_line is None:
         run.stop_line = read_stop(run.options.state_dir)
     if due and run.stop_line is None and run.options.apply:
-        cause = _apply(run, config, adapter, team_id, nfl_week, roster, result)
-        if cause is None:
+        failure = _apply(run, config, adapter, team_id, nfl_week, roster, result)
+        if failure is None:
+            q_made, _ = _question_lines(run, config, nfl_week, result, headlines)
             run.notify(
-                config, f"{len(result.moves)} lineup move{plural} made, week {nfl_week}",
-                move_lines + _question_lines(run, config, nfl_week, result, headlines), bucket,
+                config, f"{len(result.moves)} lineup move{plural} made, week {nfl_week}: {who}",
+                move_lines + q_made, bucket,
             )
             return
-        first = write_stop(run.options.state_dir, run.now, config.key, cause, list(result.moves))
+        first = write_stop(
+            run.options.state_dir, run.now, config.key, failure.cause, list(result.moves),
+            refused=failure.refused,
+        )
         run.stopped_this_run = True
-        run.notify(config, f"writes stopped: {first}", _undo_lines(result) + move_lines, bucket)
+        run.notify(
+            config, f"writes stopped: {first}",
+            _stop_lines(result, refused=failure.refused) + move_lines, bucket,
+        )
         return
 
     lines = list(move_lines) if due else []
     summary: str | None = None
     if due and run.stop_line is not None:
-        summary = f"{len(result.moves)} lineup move{plural} not made, week {nfl_week}"
+        summary = f"{len(result.moves)} lineup move{plural} not made, week {nfl_week}: {who}"
     elif due:
         summary = (
-            f"{len(result.moves)} lineup move{plural} would be made, week {nfl_week} (dry run)"
+            f"{len(result.moves)} lineup move{plural} would be made, week {nfl_week} (dry run):"
+            f" {who}"
         )
-    q_lines = _question_lines(run, config, nfl_week, result, headlines)
+    q_lines, q_names = _question_lines(run, config, nfl_week, result, headlines)
     if summary is None and q_lines:
         s_ = "s" if len(q_lines) != 1 else ""
-        summary = f"{len(q_lines)} QUESTIONABLE starter{s_}, week {nfl_week}"
+        more = f" (+{len(q_names) - 1} more)" if len(q_names) > 1 else ""
+        summary = f"{len(q_lines)} QUESTIONABLE starter{s_}, week {nfl_week}: {q_names[0]}{more}"
     if summary is not None:
         run.notify(config, summary, lines + q_lines, bucket)
 
@@ -634,12 +781,15 @@ def _odd_notice(
     """One notice of its own for what the solver could not settle, never mixed into the moves,
     STOP or QUESTIONABLE notices: an injury status it does not know, an unstartable starter
     ESPN has not locked who stays in, and a player whose game this week has no time yet.
+    An unstartable player the pass itself moves into a starting slot is "planned for" that slot,
+    not "left in" it: nobody healthy could be moved there instead.
 
     Each line is said once (marked in ``Notified.questionable`` under an ``odd:`` key). The first
     line of the notice names the first new player and what is wrong with him, plus ``(+N more)``
     and the week: Haven's relay drops a second open notice with the same first line.
     """
     by_id = {e.player_id: e for e in roster}
+    moved = {m.player_id for m in result.moves}
     found: list[tuple[str, str, str]] = []  # (key, what is wrong, line)
     for pid, (name, status) in zip(result.unknown_status_ids, result.unknown_statuses, strict=True):
         found.append((
@@ -652,6 +802,12 @@ def _odd_notice(
         if entry.locked:
             continue  # ESPN has locked him: he has played or is playing
         slot = slot_name(result.targets.get(pid, entry.slot))
+        if pid in moved:
+            # the pass moves him into (or between) starting slots, so "left in" and "no move was
+            # made" would be false: say what is planned and why nobody healthy replaces him
+            plan = f"planned for {slot}; no healthy player is available to move there"
+            found.append((f"odd:planned:{pid}:{text}", f"{text}, {plan}", f"{text}: {plan}"))
+            continue
         found.append((
             f"odd:stuck:{pid}:{text}",
             f"{text}, left in {slot}",
@@ -684,22 +840,24 @@ def _question_lines(
     week: int,
     result: LineupResult,
     headlines: dict[int, str],
-) -> list[str]:
-    """Lines for QUESTIONABLE starters not yet mentioned this week; marks them mentioned.
+) -> tuple[list[str], list[str]]:
+    """(lines, names) for QUESTIONABLE starters not yet mentioned this week; marks them mentioned.
 
     Marking happens here, when the lines are built for a notice that is about to be sent, so a
     player is named once per week however many 15-minute runs see him.
     """
     lines: list[str] = []
+    names: list[str] = []
     for q in result.questionable:
         key = f"{config.key}|w{week}|{q.player_id}"
         if key in run.notified.questionable:
             continue
         run.notified.questionable.add(key)
         lines.append(_question_line(q, headlines))
+        names.append(q.name)
     if lines:
         run.notified.save()
-    return lines
+    return lines, names
 
 
 def _question_line(q: QuestionableStarter, headlines: dict[int, str]) -> str:
@@ -714,10 +872,43 @@ def _move_line(move: LineupMove, headlines: dict[int, str]) -> str:
     return f"{text} | {headline}" if headline else text
 
 
-def _undo_lines(result: LineupResult) -> list[str]:
-    return [
+def _who_moved(moves: tuple[LineupMove, ...]) -> str:
+    """The end of the first line of a lineup-moves notice: ``<first player out> out, <first
+    player in> in`` (what exists of the two, else the first moved player), then ``(+N more)``
+    for the other moves. The relay keys a notice by its first line, so two different changes
+    must not share one."""
+    if not moves:
+        return ""
+    out = next((m for m in moves if m.to_slot == BENCH_LINEUP_SLOT), None)
+    into = next(
+        (m for m in moves if m.from_slot == BENCH_LINEUP_SLOT and m.to_slot != BENCH_LINEUP_SLOT),
+        None,
+    )
+    named = [m for m in (out, into) if m is not None]
+    if not named:  # only moves between starting slots
+        text, shown = moves[0].name, 1
+    else:
+        text = ", ".join(f"{m.name} {'out' if m is out else 'in'}" for m in named)
+        shown = len(named)
+    rest = len(moves) - shown
+    return f"{text} (+{rest} more)" if rest > 0 else text
+
+
+def _stop_lines(result: LineupResult, *, refused: bool) -> list[str]:
+    """What the writes-stopped notice says of the moves: after a refusal nobody was moved; after
+    anything else the change may have been made, and each move can be undone if it was."""
+    if refused:
+        return ["not made:"]
+    return ["the change may have been made: check the ESPN app"] + [
         f"undo: {m.name} back to {slot_name(m.from_slot)}" for m in result.moves
     ]
+
+
+@dataclass(frozen=True, slots=True)
+class _WriteFailure:
+    cause: str
+    # ESPN answered with a 4xx other than 408: it refused the change and nobody was moved
+    refused: bool = False
 
 
 def _apply(
@@ -728,7 +919,7 @@ def _apply(
     week: int,
     roster: list[RosterEntry],
     result: LineupResult,
-) -> str | None:
+) -> _WriteFailure | None:
     """One transaction, then read back. Returns None on success, else the cause for STOP.
 
     ANY exception between sending the POST and a matching read-back is a STOP: after the POST
@@ -739,19 +930,22 @@ def _apply(
     try:
         response = adapter.post_lineup(config, team_id, week, items)
         if not 200 <= response.status_code < 300:
-            return f"write answered HTTP {response.status_code}"
+            code = response.status_code
+            return _WriteFailure(
+                f"write answered HTTP {code}", refused=400 <= code < 500 and code != 408
+            )
         try:
             response.json()
         except ValueError:
-            return "write answer was not JSON"
+            return _WriteFailure("write answer was not JSON")
         for _ in range(READBACK_ATTEMPTS):
             run.sleep(READBACK_INTERVAL_S)
             now_roster = adapter.get_roster(config, team_id, week)
             if {e.player_id: e.slot for e in now_roster} == expected:
                 return None
-        return f"read-back never matched after {READBACK_ATTEMPTS} reads"
+        return _WriteFailure(f"read-back never matched after {READBACK_ATTEMPTS} reads")
     except Exception as exc:
-        return f"{type(exc).__name__} between the write and its read-back"
+        return _WriteFailure(f"{type(exc).__name__} between the write and its read-back")
 
 
 def _append_log(

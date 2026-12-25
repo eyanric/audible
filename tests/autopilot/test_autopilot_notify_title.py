@@ -39,7 +39,10 @@ def _run(net: Net, state: Path, *leagues: str, now: datetime = NOW) -> list[http
 def test_move_notice_title_is_first_line(make_net: MakeNet, state_dir: Path) -> None:
     net = make_net(make_league().edit(201, status="OUT"))
     (headers,) = _run(net, state_dir, DAVIS)
-    assert headers["x-title"] == f"Audible {DAVIS_NAME}: 2 lineup moves made, week 16"
+    assert headers["x-title"] == (
+        f"Audible {DAVIS_NAME}: 2 lineup moves made, week 16: "
+        "Fixture RB One out, Fixture RB Three in"
+    )
     assert headers["x-priority"] == "3"
 
 

@@ -68,7 +68,10 @@ def test_guard_move_is_written_and_read_back(
     assert league.slots()[201] == 20 and league.slots()[203] == 2
     assert _stop(state_dir) is None
     out = capsys.readouterr().out
-    first = f"Audible {DAVIS_NAME}: 2 lineup moves made, week 16"
+    first = (
+        f"Audible {DAVIS_NAME}: 2 lineup moves made, week 16: "
+        "Fixture RB One out, Fixture RB Three in"
+    )
     assert out.startswith(first + "\n\n")
     assert (
         "Fixture RB One: RB -> BENCH (guard: Fixture RB One OUT) | Fixture RB One ruled out" in out
