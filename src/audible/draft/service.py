@@ -30,7 +30,14 @@ from typing import Any
 from ..adapters.cache import DEFAULT_CACHE_DIR
 from ..config.schema import LeagueConfig
 from .board import DraftBoard, build_board
-from .identity import SOURCE_DRAFT_ORDER, SOURCE_OVERRIDE, SOURCE_UNRESOLVED
+from .identity import (
+    SOURCE_CONFIG_PIN,
+    SOURCE_DRAFT_ORDER,
+    SOURCE_OVERRIDE,
+    SOURCE_PICK_ORDER,
+    SOURCE_UNRESOLVED,
+    Identity,
+)
 from .live import LiveView, Pick, compute_view, my_slot_on_clock
 from .sync import DraftSync, DraftUpdate, build_sync
 from .usage import UsageTable, load_usage
@@ -70,6 +77,21 @@ PICK_SILENCE_S = 2 * PICK_CLOCK_S
 # 5xx must cost a beat, never the session.
 RETRY_BASE_S = 1.0
 RETRY_MAX_S = 8.0
+
+# A pick list shorter than the session's synced one is HELD (see `CockpitService._hold`), and
+# these are the two ways out. A non-empty one is taken on the third poll in a row that brings
+# the same list or one that extends it -- a commissioner can roll a draft back several picks
+# and the room goes on picking. An empty one is taken only after this many polls in a row that
+# are empty AND say `pre_draft` (about five minutes at the 5s poll): a real reset. Anything
+# else that is empty is a body that carries no news, and a body with no news says nothing
+# about the draft.
+HOLD_ACCEPT_POLLS = 3
+HOLD_RESET_POLLS = 60
+
+# The seats that are not given up once the draft runs: the platform's own answer, and an
+# operator's. A seat carried from the config pin is not one of them -- it is a stand-in for the
+# first seat the platform derives.
+_FROZEN_SEAT_SOURCES = frozenset({SOURCE_DRAFT_ORDER, SOURCE_PICK_ORDER, SOURCE_OVERRIDE})
 
 
 @dataclass
@@ -169,6 +191,10 @@ def _pick_fingerprint(picks: Sequence[Pick]) -> tuple[int, int, str]:
     return (len(picks), last.pick_no, last.player_id)
 
 
+def _by_number(p: Pick) -> int:
+    return p.pick_no
+
+
 def _pick_json(p: Pick) -> dict[str, Any]:
     return {"pick_no": p.pick_no, "round": p.round, "draft_slot": p.draft_slot,
             "player_id": p.player_id, "source": p.source, "first_seen": p.first_seen}
@@ -181,6 +207,19 @@ def _pick_from_json(d: dict[str, Any], default_source: str) -> Pick:
         player_id=str(d["player_id"]), source=str(d.get("source") or default_source),
         first_seen=float(seen) if seen is not None else None,
     )
+
+
+@dataclass
+class _SlateHold:
+    """Where a held pick list stands. Lives in the service and never in the state file: a
+    restart starts the count over, which only means a bad list is held a few polls longer."""
+
+    active: bool = False
+    # A non-empty short list: what the last one held, and how many in a row agree.
+    last: list[tuple[int, str]] = field(default_factory=list)
+    polls: int = 0
+    # Empty lists in a row that said `pre_draft` (or, from Sleeper, said nothing).
+    empty_polls: int = 0
 
 
 @dataclass
@@ -203,6 +242,11 @@ class DraftSession:
     # `source: "sync"` picks, which is byte-for-byte what a draft that synced perfectly
     # writes. The board is unaffected by this list; it exists so the evening stays auditable.
     manual_superseded: list[Pick] = field(default_factory=list)
+    # player_id -> how many times the sync has filled a hand pick's own number with another
+    # player. One is a mirror that missed a pick (his player comes one number later); two is a
+    # hand pick the sync does not have. See `CockpitService._reconcile_manual`. Only players
+    # with a count above zero appear, and an entry goes when the pick is undone or superseded.
+    manual_contradictions: dict[str, int] = field(default_factory=dict)
     # player_id -> when the cockpit first saw him taken. Survives a slate that momentarily
     # empties, which `picks` does not. `None` marks a pick restored from a state file written
     # before this field existed: unknown stays unknown rather than being restamped as new.
@@ -224,6 +268,7 @@ class DraftSession:
             "picks": [_pick_json(p) for p in self.picks],
             "manual_picks": [_pick_json(p) for p in self.manual_picks],
             "manual_superseded": [_pick_json(p) for p in self.manual_superseded],
+            "manual_contradictions": dict(self.manual_contradictions),
             "first_seen_by_player": self.first_seen_by_player,
             "slot": self.slot, "slot_source": self.slot_source,
             "user_id": self.user_id, "roster_id": self.roster_id,
@@ -244,6 +289,10 @@ class DraftSession:
         session.manual_superseded = [
             _pick_from_json(p, "manual") for p in data.get("manual_superseded", [])
         ]
+        session.manual_contradictions = {
+            str(k): int(v) for k, v in (data.get("manual_contradictions") or {}).items()
+            if int(v) > 0
+        }
         # Seed from the ledger when the file has one; otherwise fall back to the picks
         # themselves, so an OLD state file restores as "unknown" (None) rather than being
         # restamped with the restart time on the next poll.
@@ -316,6 +365,8 @@ class CockpitService:
         # successful poll has asked the league which draft is its own. See `restore`.
         self._unverified_draft_id: str | None = None
 
+        # A short pick list is held, not applied: see `_hold`.
+        self._slate_hold = _SlateHold()
         self._lock = threading.RLock()
         # One writer of the state file at a time: snapshot, write and replace. Always taken
         # BEFORE `_lock` when both are needed, and never held while waiting for the feed.
@@ -449,6 +500,7 @@ class CockpitService:
             return False
 
         self.session = restored
+        self._slate_hold = _SlateHold()
         self.session.season, self.session.league_id = self.config.season, self.config.league_id
         if given is not None:
             self.session.draft_id = given
@@ -488,6 +540,7 @@ class CockpitService:
             restored, update.draft_id, aside.name if aside else "nothing (rename failed)",
         )
         self.session = self._fresh_session(None)
+        self._slate_hold = _SlateHold()
         self.health.last_pick_change = None
         self.health.drafting_since = None
         self.health.paused = False
@@ -517,6 +570,76 @@ class CockpitService:
             log.exception("board build failed")
 
     # --- polling -----------------------------------------------------------
+    def _hold(self, update: DraftUpdate) -> bool:
+        """Is this update's pick list a bad answer to be held, not applied? Caller holds the lock.
+
+        A list is SHORT when the session holds synced picks, the draft id is the same, and the
+        update is empty or its highest pick number is lower than the session's by more than one.
+        That holds whatever status the update brings: an ESPN body without `draftDetail` reads
+        as `pre_draft` with no picks, and `live.py` derives the clock from the highest pick
+        number, so taking it would put the clock back at pick 1 and every drafted player back
+        on the board -- and the next save would overwrite the last good picks.
+
+        Shorter by one is a commissioner's undo of the last pick and is taken at once; so is a
+        new draft id. A short list is held, and it is let go of in two cases only:
+
+        * not empty: the third poll in a row that brings the same short list or one that
+          extends it. A commissioner can roll a draft back several picks, and the room goes on
+          picking;
+        * empty: the 60th poll in a row that is empty with status `pre_draft`. A real reset.
+          With any other status an empty list is never accepted, including one pick undone to
+          none. A poll that carries no status (Sleeper reads it on a metadata poll only) keeps
+          a run that is under way and cannot start one.
+
+        One warning when a hold starts and one when it ends, not one per poll.
+        """
+        session, hold = self.session, self._slate_hold
+        same_draft = update.draft_id is None or update.draft_id == session.draft_id
+        synced_top = max((p.pick_no for p in session.picks), default=0)
+        update_top = max((p.pick_no for p in update.picks), default=0)
+        short = bool(session.picks) and same_draft and (
+            not update.picks or update_top < synced_top - 1
+        )
+        if not short:
+            self._end_hold("the feed delivered a whole list again")
+            return False
+
+        if not update.picks:
+            under_way = hold.empty_polls > 0
+            says_reset = update.status == "pre_draft" or (update.status is None and under_way)
+            hold.empty_polls = hold.empty_polls + 1 if says_reset else 0
+            hold.polls, hold.last = 0, []
+            if hold.empty_polls >= HOLD_RESET_POLLS:
+                self._end_hold(f"{HOLD_RESET_POLLS} empty polls in a row said pre_draft: "
+                               "taking it as a reset")
+                return False
+        else:
+            key = [(p.pick_no, p.player_id) for p in sorted(update.picks, key=_by_number)]
+            agrees = hold.polls > 0 and key[:len(hold.last)] == hold.last
+            hold.polls = hold.polls + 1 if agrees else 1
+            hold.last, hold.empty_polls = key, 0
+            if hold.polls >= HOLD_ACCEPT_POLLS:
+                self._end_hold(f"{HOLD_ACCEPT_POLLS} polls in a row brought the same short "
+                               "list or one extending it: taking it as a rollback")
+                return False
+
+        if not hold.active:
+            hold.active = True
+            log.warning(
+                "HOLDING A SHORT PICK LIST: the session has %d synced picks up to pick %d and "
+                "the feed now says %d (up to pick %d, status %s). Keeping the picks, the clock "
+                "and the hand picks as they are.",
+                len(session.picks), synced_top, len(update.picks), update_top,
+                update.status or "not given",
+            )
+        return True
+
+    def _end_hold(self, why: str) -> None:
+        hold = self._slate_hold
+        if hold.active:
+            log.warning("short pick list no longer held: %s.", why)
+        self._slate_hold = _SlateHold()
+
     def _apply(self, update: DraftUpdate) -> None:
         """Fold one poll's truth into the session. Caller holds the lock.
 
@@ -524,71 +647,38 @@ class CockpitService:
         out the draft status, the round count or my slot just because it did not fetch them.
         """
         session = self.session
+        # BEFORE anything is written: the verdict compares the update with the session as it
+        # stood, and the draft id below is about to be overwritten.
+        held = self._hold(update)
         if update.draft_id is not None:
             session.draft_id = update.draft_id
         if update.rounds is not None:
             session.rounds = update.rounds
-        if update.status is not None:
+        # While a list is held `pre_draft` is not taken over either: it rides the same body as
+        # the picks being refused, and a session put back to `pre_draft` stops the silence
+        # detector and unfreezes the seat. `paused` and `complete` are the platform's own words
+        # and are applied as always.
+        if update.status is not None and not (held and update.status == "pre_draft"):
             session.draft_status = update.status
         if update.draft_type is not None:
             session.draft_type = update.draft_type
         if update.identity is not None:
-            # THE SEAT IS FROZEN ONCE THE DRAFT IS RUNNING, and this guard is the price of
-            # letting the live derivation win. ESPN re-reads `draftSettings.pickOrder` every
-            # poll, so a body that comes back reordered or short -- not empty, which falls to
-            # the pin, but WRONG -- would move the seat mid-draft. Everything hangs off it:
-            # picks_until_me, my_next_pick, survival_horizon, slack_picks, and
-            # `my_entries`, which re-attributes the whole drafted roster and flips
-            # `recommend`'s need term. It would then silently revert on the next good body.
-            #
-            # A pick order cannot legitimately change once a draft is in progress, so
-            # following it after that point buys nothing and risks exactly this. Before the
-            # precedence inverted, a pinned league was structurally immune; this restores
-            # that without giving the pin back its old authority. The seat still settles from
-            # the platform -- it just stops being re-litigated with picks on the clock.
-            drafting = session.draft_status == DRAFTING_STATUS
-            frozen = drafting and session.slot is not None
-            if frozen and update.identity.slot != session.slot:
-                log.error(
-                    "SEAT CHANGED MID-DRAFT: the platform now says %s but this draft is in "
-                    "progress and the seat is frozen at %s (%s). Ignoring the change. If the "
-                    "room really did move, restart the cockpit.",
-                    update.identity.slot, session.slot, session.slot_source,
-                )
-            if update.identity.seat_conflict:
-                # Says WHICH ONE WON, because the answer changed on 2026-09-07 and an operator
-                # reading this log has to know whether the tool corrected itself or is still
-                # serving the stale number.
-                winner = (
-                    "the pin is winning -- an explicit --slot outranks the platform"
-                    if update.identity.source == SOURCE_OVERRIDE else
-                    "the platform is winning; the config pin is stale and should be corrected"
-                )
-                log.error(
-                    "SEAT DRIFT: pinned slot %s but the platform says %s. Serving %s (%s) -- "
-                    "%s. Verify the draft room before trusting any timing number.",
-                    update.identity.pinned_slot, update.identity.derived_slot,
-                    update.identity.slot, update.identity.source, winner,
-                )
-            session.user_id = update.identity.user_id
-            session.roster_id = update.identity.roster_id
-            if not frozen:
-                session.slot = update.identity.slot
-                session.slot_source = update.identity.source
+            self._apply_identity(update.identity)
         # The staleness clock, stamped BEFORE the assignment because it needs both sides.
         # `update.picks` is rebuilt from the payload every tick, so it is never the same list
         # object as `session.picks` -- but on a 304 the adapter replays the identical body, so
         # the two compare EQUAL. That equality is exactly the signal: a poll that succeeded
         # and moved nothing.
         now = time.time()
-        before, after = _pick_fingerprint(session.picks), _pick_fingerprint(update.picks)
         # A DELIVERY, not merely a difference. A slate that SHRANK is not evidence the feed is
         # working -- an all-placeholder ESPN response parses to zero picks, and Sleeper's own
         # 304 path hands back `self._picks_last.get(draft_id, [])`, which is empty for a draft
         # id it has never seen. Both would otherwise read as "a pick just arrived" and clear
-        # the warning at the exact moment the feed broke.
-        if after != before and after[0] >= before[0]:
-            self.health.last_pick_change = now
+        # the warning at the exact moment the feed broke. A held list is not one either.
+        if not held:
+            before, after = _pick_fingerprint(session.picks), _pick_fingerprint(update.picks)
+            if after != before and after[0] >= before[0]:
+                self.health.last_pick_change = now
 
         # TWO WAYS IN, and the second one is the point. Arming on the status alone made the
         # detector depend on the very response it exists to police: ESPN's `inProgress` and
@@ -612,6 +702,9 @@ class CockpitService:
             # every poll after its own start time -- which is the same hole from the other
             # side, and the reason arming alone would not have been enough.
             self.health.drafting_since = None
+
+        if held:
+            return  # the picks, their ledger and the hand picks stay exactly as they were
 
         # STAMP FIRST-SEEN from a LEDGER, not from the current slate. `update.picks` is
         # rebuilt from the payload every tick and always arrives unstamped, so the original
@@ -640,6 +733,68 @@ class CockpitService:
         # double-counts every player entered twice.
         self._reconcile_manual()
 
+    def _apply_identity(self, identity: Identity) -> None:
+        """Take the seat from one update, or keep the one the session has. Caller holds the lock.
+
+        THE SEAT IS FROZEN ONCE THE DRAFT IS RUNNING, and this guard is the price of letting
+        the live derivation win. ESPN re-reads `draftSettings.pickOrder` every poll, so a body
+        that comes back reordered or short -- not empty, which falls to the pin, but WRONG --
+        would move the seat mid-draft. Everything hangs off it: picks_until_me, my_next_pick,
+        survival_horizon, slack_picks, and `my_entries`, which re-attributes the whole drafted
+        roster and flips `recommend`'s need term. It would then silently revert on the next
+        good body.
+
+        What is frozen is the PLATFORM's seat and an operator's. A seat carried from the config
+        pin is a stand-in for the platform's, and it freezing was the defect (review F3): the
+        first poll that carries `draft_order` also carries `status: drafting`, found the pin
+        "frozen", and the room's seat was ignored for the night and again after a restart. So:
+
+        * a pin gives way to the first seat the platform derives;
+        * an update that only has the pin, or nothing, never replaces a platform seat;
+        * an explicit `--slot` given at THIS start (its identity says `override`, and it is the
+          same number every poll) replaces whatever was restored, the draft running or not.
+        """
+        session = self.session
+        drafting = session.draft_status == DRAFTING_STATUS
+        keep = (
+            drafting and session.slot is not None and (
+                identity.slot is None
+                or (session.slot_source in _FROZEN_SEAT_SOURCES
+                    and identity.source != SOURCE_OVERRIDE)
+            )
+        )
+        if keep and identity.source in (SOURCE_DRAFT_ORDER, SOURCE_PICK_ORDER) \
+                and identity.slot != session.slot:
+            log.error(
+                "SEAT CHANGED MID-DRAFT: the platform now says %s but this draft is in "
+                "progress and the seat is frozen at %s (%s). Ignoring the change. If the "
+                "room really did move, restart the cockpit.",
+                identity.slot, session.slot, session.slot_source,
+            )
+        session.user_id = identity.user_id
+        session.roster_id = identity.roster_id
+        if not keep:
+            session.slot = identity.slot
+            session.slot_source = identity.source
+        if identity.seat_conflict:
+            # Says WHICH ONE WON and names the seat that is really served after this update --
+            # the frozen one when the update was ignored, not the one the update carried --
+            # because an operator reading this log has to know whether the tool corrected
+            # itself or is still serving the stale number.
+            if session.slot_source == SOURCE_OVERRIDE:
+                winner = "the pin is winning -- an explicit --slot outranks the platform"
+            elif session.slot_source == SOURCE_CONFIG_PIN:
+                winner = ("the config pin is carried because the platform's seat is not one "
+                          "this league has")
+            else:
+                winner = "the platform is winning; the config pin is stale and should be corrected"
+            log.error(
+                "SEAT DRIFT: pinned slot %s but the platform says %s. Serving %s (%s) -- "
+                "%s. Verify the draft room before trusting any timing number.",
+                identity.pinned_slot, identity.derived_slot,
+                session.slot, session.slot_source, winner,
+            )
+
     def poll_once(self) -> bool:
         """One upstream refresh. Returns True on success. Never raises."""
         sync = self._sync
@@ -660,8 +815,12 @@ class CockpitService:
                 # Sleeper's draft_order is immutable once the draft opens, so that answer
                 # sticks and the two requests behind it stop being made. ESPN ignores this --
                 # its whole draft rides one response, so re-resolving costs nothing.
+                # Not while an explicit --slot is in force: a seat restored from an earlier
+                # start must still be replaced by it on the first update, and a locked poll
+                # carries no identity at all.
                 slot_locked = (
                     not verifying and self.session.slot_source == SOURCE_DRAFT_ORDER
+                    and self._slot_override is None
                 )
 
             update = sync.poll(draft_id, want_meta=want_meta, slot_locked=slot_locked)
@@ -721,26 +880,36 @@ class CockpitService:
             self._sync = None
 
     # --- manual picks ------------------------------------------------------
-    def _renumber_manual(self) -> None:
+    def _renumber_manual(self) -> list[Pick]:
         """Number manual picks contiguously after the last synced pick.
 
         Called after any change to either stream so the combined sequence never has a hole or
         a duplicate. Slot comes from the same snake math validated 180/180 against the real
         2025 draft, so a hand-entered pick lands on whichever team is genuinely on the clock.
+
+        Returns the hand picks that no longer fit because the synced picks have pushed them
+        past the last pick of the draft. They are not in `manual_picks` any more; what to do
+        with them is the caller's -- `_reconcile_manual` records them, `mark_taken` does not
+        (a pick that never fitted was never made).
         """
         teams, rounds = self.config.num_teams, self.session.rounds
         base = max((p.pick_no for p in self.session.picks), default=0)
         renumbered: list[Pick] = []
+        dropped: list[Pick] = []
         for offset, pick in enumerate(self.session.manual_picks, start=1):
             number = base + offset
             slot = my_slot_on_clock(number, teams, rounds)
             if slot is None:
-                break  # past the end of the draft; there is no such pick to record
+                # Past the end of the draft; there is no such pick to number. Everything after
+                # it is past the end too.
+                dropped = self.session.manual_picks[offset - 1:]
+                break
             renumbered.append(Pick(
                 pick_no=number, round=(number - 1) // teams + 1, draft_slot=slot,
                 player_id=pick.player_id, source="manual",
             ))
         self.session.manual_picks = renumbered
+        return dropped
 
     def manual_provenance(self) -> list[Pick]:
         """Hand-entered picks a later sync superseded, oldest first.
@@ -776,24 +945,50 @@ class CockpitService:
     def _reconcile_manual(self) -> None:
         """Sync is authoritative; supersede any manual pick it now covers.
 
-        Two cases, both real when mirroring a draft by hand and then regaining sync:
-        the same player arrives from sync (drop the manual duplicate), and sync disagrees
-        about who took him (sync wins -- it is the platform's own record). Anything sync has
-        not yet reached is kept and renumbered to follow it, so hand-entered picks made while
-        the feed was down are not lost.
+        Cases, all real when mirroring a draft by hand and then regaining sync:
+
+        * the same player arrives from sync: drop the manual duplicate;
+        * sync disagrees about who took him: sync wins -- it is the platform's own record;
+        * sync fills the hand pick's OWN NUMBER with another player and does not have him
+          (review F4: p142 typed for pick 42, the truth was p042). Somebody who missed one pick
+          while mirroring has every later hand pick one number early, and his player comes one
+          number later, so the first contradiction keeps the pick and moves it behind the
+          synced picks. A second one -- the sync fills the number it was moved to, in a later
+          update, again with another player -- means the sync does not have him: he is taken
+          out and goes to `manual_superseded`, and the clock and the board are the platform's.
+          A mirror that missed TWO picks may lose a right hand pick for a poll or two until the
+          sync brings him; that is accepted;
+        * anything sync has not yet reached is kept and renumbered to follow it, so
+          hand-entered picks made while the feed was down are not lost.
         """
-        synced = {p.player_id for p in self.session.picks}
+        session = self.session
+        by_number = {p.pick_no: p.player_id for p in session.picks}
+        synced = set(by_number.values())
+        counts = session.manual_contradictions
         kept, superseded = [], []
-        for p in self.session.manual_picks:
-            (superseded if p.player_id in synced else kept).append(p)
-        self.session.manual_picks = kept
+        for p in session.manual_picks:
+            if p.player_id in synced:
+                superseded.append(p)
+                counts.pop(p.player_id, None)
+                continue
+            if p.pick_no in by_number:  # his own number, filled by somebody else
+                counts[p.player_id] = counts.get(p.player_id, 0) + 1
+                if counts[p.player_id] >= 2:
+                    superseded.append(p)
+                    counts.pop(p.player_id, None)
+                    continue
+            kept.append(p)
+        session.manual_picks = kept
+        # Past the last pick of the draft is not the same as never entered: record it.
+        dropped = self._renumber_manual()
+        for p in dropped:
+            counts.pop(p.player_id, None)
         # Superseded, not deleted. The duplicate has to go; the fact that somebody typed it
         # in while the feed was dead is the only surviving evidence of the outage.
-        already = {p.player_id for p in self.session.manual_superseded}
-        self.session.manual_superseded.extend(
-            p for p in superseded if p.player_id not in already
+        already = {p.player_id for p in session.manual_superseded}
+        session.manual_superseded.extend(
+            p for p in [*superseded, *dropped] if p.player_id not in already
         )
-        self._renumber_manual()
 
     def mark_taken(self, player_id: str) -> bool:
         """Record a pick made by whoever is on the clock. Never touches any platform.
@@ -825,6 +1020,7 @@ class CockpitService:
             if not any(p.player_id == player_id for p in manual):
                 return None
             self.session.manual_picks = [p for p in manual if p.player_id != player_id]
+            self.session.manual_contradictions.pop(player_id, None)
             self._renumber_manual()
             self._invalidate()
         self.save()

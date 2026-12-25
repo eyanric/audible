@@ -36,10 +36,11 @@ from audible.draft.identity import (
     SOURCE_OVERRIDE,
     SOURCE_PICK_ORDER,
     SOURCE_UNRESOLVED,
+    Identity,
     resolve_slot,
 )
 from audible.draft.service import DRAFTING_STATUS, CockpitService
-from audible.draft.sync import EspnIdBridge, EspnSync
+from audible.draft.sync import DraftUpdate, EspnIdBridge, EspnSync
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
@@ -289,3 +290,218 @@ def test_the_seat_is_frozen_once_the_draft_is_in_progress(
     svc.poll_once()
 
     assert svc.session.slot == settled, "the seat moved while the draft was in progress"
+
+
+# --- the seat once the draft runs: only a platform or operator seat is frozen ---------------
+#
+# Review docs/reviews/draft-sync-2026-12-25.md, F3. A config pin put a seat in the session
+# pre-draft, and the first poll that carried `draft_order` also carried `status: drafting`, so
+# the pin counted as "frozen" and the live seat was ignored -- for the night, and after a restart.
+
+_ME = "u-me"
+_OPEN = {"draft_id": "d1", "settings": {"rounds": 20}, "type": "snake",
+         "slot_to_roster_id": {}}
+
+
+class _SleeperFake:
+    """The tests' Sleeper: `draft_order` is null until the draft opens."""
+
+    def __init__(self) -> None:
+        self.status = "pre_draft"
+        self.order: dict[str, int] | None = None
+
+    def get_league_drafts(self, league_id: str) -> list[dict[str, Any]]:
+        return [{"draft_id": "d1"}]
+
+    def get_draft(self, draft_id: str) -> dict[str, Any]:
+        return {**_OPEN, "status": self.status, "draft_order": self.order}
+
+    def get_users(self, league_id: str) -> list[dict[str, Any]]:
+        return [{"user_id": _ME, "display_name": "me"}]
+
+    def get_rosters(self, league_id: str) -> list[dict[str, Any]]:
+        return [{"roster_id": 6, "owner_id": _ME}]
+
+    def get_draft_picks(self, draft_id: str) -> list[dict[str, Any]]:
+        return []
+
+    def close(self) -> None:
+        pass
+
+
+def _sleeper_service(cfg: LeagueConfig, tmp_path: Path, fake: _SleeperFake, *,
+                     draft_id: str | None = None, **kw: Any) -> CockpitService:
+    from audible.draft.sync import SleeperSync
+
+    return CockpitService(
+        cfg, state_dir=tmp_path, user_name="me", draft_id=draft_id,
+        sync=SleeperSync(cfg, adapter=fake, user_name="me", **kw),
+        **kw,
+    )
+
+
+def _polls(svc: CockpitService, n: int = 13) -> None:
+    for _ in range(n):  # past the next metadata poll (every 12th)
+        assert svc.poll_once()
+
+
+def _seat_update(identity: Identity, status: str = DRAFTING_STATUS) -> DraftUpdate:
+    return DraftUpdate(draft_id="d1", rounds=20, status=status, identity=identity)
+
+
+class _OneShot:
+    name = "fake"
+
+    def __init__(self, update: DraftUpdate) -> None:
+        self.update = update
+
+    def poll(self, draft_id: str | None, *, want_meta: bool, slot_locked: bool) -> DraftUpdate:
+        return self.update
+
+    def close(self) -> None:
+        pass
+
+
+def _seated(cfg: LeagueConfig, tmp_path: Path, slot: int, source: str, **kw: Any
+            ) -> CockpitService:
+    svc = CockpitService(cfg, state_dir=tmp_path, **kw)
+    svc.session.draft_id, svc.session.draft_status = "d1", DRAFTING_STATUS
+    svc.session.slot, svc.session.slot_source = slot, source
+    return svc
+
+
+def test_a_config_pin_gives_way_to_the_draft_order_that_arrives_with_the_opening(
+    sleeper_config: LeagueConfig, tmp_path: Path
+) -> None:
+    """Review F3: pin 5, `draft_order` null until the poll in which the draft opens. The
+    cockpit served seat 5 (config_pin) while the room said 3."""
+    fake = _SleeperFake()
+    svc = _sleeper_service(sleeper_config, tmp_path, fake, slot_fallback=5)
+    _polls(svc, 3)
+    assert (svc.session.slot, svc.session.slot_source) == (5, SOURCE_CONFIG_PIN)
+
+    fake.order, fake.status = {_ME: 3}, DRAFTING_STATUS  # order and opening arrive together
+    _polls(svc)
+
+    assert (svc.session.slot, svc.session.slot_source) == (3, SOURCE_DRAFT_ORDER)
+
+
+def test_a_restart_does_not_freeze_the_pin_either(
+    sleeper_config: LeagueConfig, tmp_path: Path
+) -> None:
+    """The review's restart: the file carried slot 5 (config_pin) and `drafting`; the restarted
+    cockpit froze the pin again and served 5."""
+    fake = _SleeperFake()
+    first = _sleeper_service(sleeper_config, tmp_path, fake, slot_fallback=5)
+    _polls(first, 2)
+    first.session.draft_status = DRAFTING_STATUS
+    first.save()
+
+    fake.order, fake.status = {_ME: 3}, DRAFTING_STATUS
+    revived = _sleeper_service(sleeper_config, tmp_path, fake, slot_fallback=5)
+    assert revived.restore() is True
+    assert (revived.session.slot, revived.session.slot_source) == (5, SOURCE_CONFIG_PIN)
+    _polls(revived)
+
+    assert (revived.session.slot, revived.session.slot_source) == (3, SOURCE_DRAFT_ORDER)
+
+
+def test_an_update_that_only_has_the_pin_does_not_replace_a_platform_seat(
+    sleeper_config: LeagueConfig, tmp_path: Path
+) -> None:
+    """`holds today`. Never the other way round: a body without the pick order (cookies
+    lapsed, a short body) must not move a seat the platform gave."""
+    for pin_only in (
+        Identity("u", 1, 5, SOURCE_CONFIG_PIN, derived_slot=None, pinned_slot=5),
+        Identity(None, None, None, SOURCE_UNRESOLVED),
+    ):
+        svc = _seated(sleeper_config, tmp_path, 3, SOURCE_DRAFT_ORDER)
+        svc._sync = _OneShot(_seat_update(pin_only))
+        assert svc.poll_once()
+        assert (svc.session.slot, svc.session.slot_source) == (3, SOURCE_DRAFT_ORDER)
+
+
+def test_an_override_seat_is_frozen_against_a_platform_answer(
+    sleeper_config: LeagueConfig, tmp_path: Path
+) -> None:
+    """`holds today`."""
+    svc = _seated(sleeper_config, tmp_path, 4, SOURCE_OVERRIDE)
+    svc._sync = _OneShot(_seat_update(
+        Identity("u", 1, 7, SOURCE_DRAFT_ORDER, derived_slot=7, pinned_slot=None)))
+    assert svc.poll_once()
+    assert (svc.session.slot, svc.session.slot_source) == (4, SOURCE_OVERRIDE)
+
+
+def test_a_platform_seat_stays_put_when_the_platform_moves_it_mid_draft(
+    sleeper_config: LeagueConfig, tmp_path: Path
+) -> None:
+    """`holds today`: the existing rule, narrowed to the platform's own seat."""
+    svc = _seated(sleeper_config, tmp_path, 3, SOURCE_DRAFT_ORDER)
+    svc._sync = _OneShot(_seat_update(
+        Identity("u", 1, 6, SOURCE_DRAFT_ORDER, derived_slot=6, pinned_slot=None)))
+    assert svc.poll_once()
+    assert (svc.session.slot, svc.session.slot_source) == (3, SOURCE_DRAFT_ORDER)
+
+
+def test_an_explicit_slot_at_this_start_replaces_a_restored_seat_while_the_draft_runs(
+    sleeper_config: LeagueConfig, tmp_path: Path
+) -> None:
+    """The log tells the operator to restart; the restored seat then stayed anyway."""
+    fake = _SleeperFake()
+    fake.order, fake.status = {_ME: 7}, DRAFTING_STATUS
+    first = _sleeper_service(sleeper_config, tmp_path, fake)
+    _polls(first, 2)
+    assert (first.session.slot, first.session.slot_source) == (7, SOURCE_DRAFT_ORDER)
+
+    # `--draft-id` given, so the restored id is not re-asked for and a seat that came from
+    # `draft_order` is "locked": a locked poll carries no identity for --slot to ride on.
+    restarted = _sleeper_service(sleeper_config, tmp_path, fake, draft_id="d1", slot_override=3)
+    assert restarted.restore() is True
+    assert restarted.session.slot == 7
+    assert restarted.poll_once()
+
+    assert (restarted.session.slot, restarted.session.slot_source) == (3, SOURCE_OVERRIDE)
+
+
+def test_an_explicit_slot_replaces_a_restored_seat_on_the_first_update_of_any_sync(
+    sleeper_config: LeagueConfig, tmp_path: Path
+) -> None:
+    svc = _seated(sleeper_config, tmp_path, 7, SOURCE_PICK_ORDER, slot_override=3)
+    svc._sync = _OneShot(_seat_update(
+        Identity("u", 1, 3, SOURCE_OVERRIDE, derived_slot=7, pinned_slot=3)))
+    assert svc.poll_once()
+    assert (svc.session.slot, svc.session.slot_source) == (3, SOURCE_OVERRIDE)
+
+
+def test_the_drift_line_names_the_seat_that_is_really_served(
+    sleeper_config: LeagueConfig, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Review F3: "Serving 3 (draft_order)" was logged on the tick that served 5."""
+    pin_and_platform = Identity("u", 1, 3, SOURCE_DRAFT_ORDER, derived_slot=3, pinned_slot=5)
+    svc = _seated(sleeper_config, tmp_path, 5, SOURCE_CONFIG_PIN, slot_fallback=5)
+    svc._sync = _OneShot(_seat_update(pin_and_platform))
+    with caplog.at_level(logging.ERROR, logger="audible.cockpit"):
+        assert svc.poll_once()
+    drift = [r.getMessage() for r in caplog.records if "SEAT DRIFT" in r.getMessage()]
+    assert len(drift) == 1
+    assert (svc.session.slot, svc.session.slot_source) == (3, SOURCE_DRAFT_ORDER)
+    assert f"Serving {svc.session.slot} ({svc.session.slot_source})" in drift[0]
+    assert not [r for r in caplog.records if "SEAT CHANGED" in r.getMessage()], (
+        "a pin giving way is not a seat that changed mid-draft"
+    )
+
+
+def test_both_seat_lines_name_the_frozen_seat_when_the_platform_disagrees_with_it(
+    sleeper_config: LeagueConfig, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    moved = Identity("u", 1, 6, SOURCE_DRAFT_ORDER, derived_slot=6, pinned_slot=5)
+    svc = _seated(sleeper_config, tmp_path, 3, SOURCE_DRAFT_ORDER, slot_fallback=5)
+    svc._sync = _OneShot(_seat_update(moved))
+    with caplog.at_level(logging.ERROR, logger="audible.cockpit"):
+        assert svc.poll_once()
+    messages = [r.getMessage() for r in caplog.records]
+    changed = [m for m in messages if "SEAT CHANGED" in m]
+    drift = [m for m in messages if "SEAT DRIFT" in m]
+    assert (svc.session.slot, svc.session.slot_source) == (3, SOURCE_DRAFT_ORDER)
+    assert len(changed) == 1 and "frozen at 3 (draft_order)" in changed[0]
+    assert len(drift) == 1 and "Serving 3 (draft_order)" in drift[0], drift

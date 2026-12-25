@@ -1,0 +1,73 @@
+RED  F2 hold switched off entirely: FAILED tests/test_draft_slate_rules.py::test_a_hold_warns_when_it_starts_and_when_it_ends_not_per_poll
+       test_a_slate_shorter_by_five_is_held
+       test_an_empty_slate_in_the_middle_of_a_draft_is_held
+       test_a_short_slate_leaves_the_hand_picks_where_they_are
+       test_an_espn_body_without_draft_detail_does_not_rewind_the_draft
+       test_an_empty_slate_with_status_complete_is_never_accepted
+       test_one_pick_undone_to_none_is_never_accepted
+RED  F2 pre_draft taken over during a hold: FAILED tests/test_draft_slate_rules.py::test_a_reset_is_accepted_after_sixty_empty_pre_draft_polls
+       test_an_espn_body_without_draft_detail_does_not_rewind_the_draft
+       test_a_held_slate_does_not_take_over_pre_draft_but_takes_the_rest
+       test_a_reset_is_accepted_after_sixty_empty_pre_draft_polls
+RED  F2 rollback taken on the 1st poll (not the 3rd): FAILED tests/test_draft_slate_rules.py::test_a_hold_warns_when_it_starts_and_when_it_ends_not_per_poll
+       test_a_slate_shorter_by_five_is_held
+       test_a_held_slate_does_not_take_over_pre_draft_but_takes_the_rest
+       test_a_rollback_of_five_picks_followed_by_a_pick_every_poll_is_accepted_on_the_third
+       test_the_same_rollback_is_accepted_on_the_third_equal_poll
+       test_short_lists_that_disagree_do_not_add_up
+       test_a_full_poll_between_ends_the_run
+RED  F2 rollback taken on the 4th poll: FAILED tests/test_draft_slate_rules.py::test_a_hold_warns_when_it_starts_and_when_it_ends_not_per_poll
+       test_a_rollback_of_five_picks_followed_by_a_pick_every_poll_is_accepted_on_the_third
+       test_the_same_rollback_is_accepted_on_the_third_equal_poll
+       test_short_lists_that_disagree_do_not_add_up
+       test_a_hold_warns_when_it_starts_and_when_it_ends_not_per_poll
+RED  F2 reset taken after 30 polls: FAILED tests/test_draft_slate_rules.py::test_a_poll_that_carries_no_status_does_not_break_a_pre_draft_run
+       test_a_reset_is_accepted_after_sixty_empty_pre_draft_polls
+       test_the_sixty_empty_polls_must_be_in_a_row_with_status_pre_draft
+       test_a_poll_that_carries_no_status_does_not_break_a_pre_draft_run
+RED  F2 reset taken after 61 polls: FAILED tests/test_draft_slate_rules.py::test_a_poll_that_carries_no_status_does_not_break_a_pre_draft_run
+       test_a_reset_is_accepted_after_sixty_empty_pre_draft_polls
+       test_a_poll_that_carries_no_status_does_not_break_a_pre_draft_run
+RED  F2 empty list accepted whatever the status: FAILED tests/test_draft_slate_rules.py::test_the_sixty_empty_polls_must_be_in_a_row_with_status_pre_draft
+       test_an_empty_slate_with_status_complete_is_never_accepted
+       test_one_pick_undone_to_none_is_never_accepted
+       test_the_sixty_empty_polls_must_be_in_a_row_with_status_pre_draft
+RED  F2 a status-less poll breaks the pre_draft run: FAILED tests/test_draft_slate_rules.py::test_a_poll_that_carries_no_status_does_not_break_a_pre_draft_run
+       test_a_poll_that_carries_no_status_does_not_break_a_pre_draft_run
+RED  F2 warning on every held poll: FAILED tests/test_draft_slate_rules.py::test_a_hold_warns_when_it_starts_and_when_it_ends_not_per_poll
+       test_a_hold_warns_when_it_starts_and_when_it_ends_not_per_poll
+RED  F2 shorter by one is held too: FAILED tests/test_draft_slate_rules.py::test_a_slate_shorter_by_one_is_taken_at_once
+       test_a_slate_shorter_by_one_is_taken_at_once
+RED  F3 config pin counts as frozen: FAILED tests/test_seat_precedence.py::test_the_drift_line_names_the_seat_that_is_really_served
+       test_a_config_pin_gives_way_to_the_draft_order_that_arrives_with_the_opening
+       test_a_restart_does_not_freeze_the_pin_either
+       test_the_drift_line_names_the_seat_that_is_really_served
+RED  F3 a pin-only update replaces a platform seat: FAILED tests/test_seat_precedence.py::test_both_seat_lines_name_the_frozen_seat_when_the_platform_disagrees_with_it
+       test_an_update_that_only_has_the_pin_does_not_replace_a_platform_seat
+       test_an_override_seat_is_frozen_against_a_platform_answer
+       test_a_platform_seat_stays_put_when_the_platform_moves_it_mid_draft
+       test_both_seat_lines_name_the_frozen_seat_when_the_platform_disagrees_with_it
+RED  F3 an explicit --slot does not replace a restored seat (apply): FAILED tests/test_seat_precedence.py::test_an_explicit_slot_replaces_a_restored_seat_on_the_first_update_of_any_sync
+       test_an_explicit_slot_at_this_start_replaces_a_restored_seat_while_the_draft_runs
+       test_an_explicit_slot_replaces_a_restored_seat_on_the_first_update_of_any_sync
+RED  F3 an explicit --slot is not asked for while slot_locked (poll): FAILED tests/test_seat_precedence.py::test_an_explicit_slot_at_this_start_replaces_a_restored_seat_while_the_draft_runs
+       test_an_explicit_slot_at_this_start_replaces_a_restored_seat_while_the_draft_runs
+RED  F3 drift line names the update's seat, not the served one: FAILED tests/test_seat_precedence.py::test_both_seat_lines_name_the_frozen_seat_when_the_platform_disagrees_with_it
+       test_both_seat_lines_name_the_frozen_seat_when_the_platform_disagrees_with_it
+RED  F4 first contradiction takes the pick out: FAILED tests/test_draft_slate_rules.py::test_the_contradiction_count_survives_a_restart_and_a_file_without_it_reads_as_zero
+       test_a_mistyped_hand_pick_is_taken_out_at_the_second_contradiction
+       test_a_mirror_that_missed_one_pick_keeps_every_right_hand_pick
+       test_the_contradiction_count_is_dropped_when_the_pick_is_undone
+       test_the_contradiction_count_survives_a_restart_and_a_file_without_it_reads_as_zero
+RED  F4 contradictions never counted: FAILED tests/test_draft_slate_rules.py::test_the_contradiction_count_survives_a_restart_and_a_file_without_it_reads_as_zero
+       test_a_mistyped_hand_pick_is_taken_out_at_the_second_contradiction
+       test_the_contradiction_count_is_dropped_when_the_pick_is_undone
+       test_the_contradiction_count_survives_a_restart_and_a_file_without_it_reads_as_zero
+RED  F4 count not written to the state file: FAILED tests/test_draft_slate_rules.py::test_the_contradiction_count_survives_a_restart_and_a_file_without_it_reads_as_zero
+       test_the_contradiction_count_survives_a_restart_and_a_file_without_it_reads_as_zero
+RED  F4 count not read from the state file: FAILED tests/test_draft_slate_rules.py::test_the_contradiction_count_survives_a_restart_and_a_file_without_it_reads_as_zero
+       test_the_contradiction_count_survives_a_restart_and_a_file_without_it_reads_as_zero
+RED  F4 count kept when the pick is undone: FAILED tests/test_draft_slate_rules.py::test_the_contradiction_count_is_dropped_when_the_pick_is_undone
+       test_the_contradiction_count_is_dropped_when_the_pick_is_undone
+RED  F6 pushed-off picks not recorded: FAILED tests/test_draft_slate_rules.py::test_hand_picks_pushed_past_the_last_pick_are_recorded_not_dropped
+       test_hand_picks_pushed_past_the_last_pick_are_recorded_not_dropped
