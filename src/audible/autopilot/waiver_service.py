@@ -577,9 +577,15 @@ class WaiverService:
             return
         previous = rec.snapshot if rec is not None and live else None
         text = render(plan, inputs, league_name=config.name, previous=previous)
+        if plan.links and plan.cutoff_ms is not None and plan.cutoff_ms <= now_ms:
+            # The deadline on this card would be in the past: post, repost, edit and replace
+            # nothing. An open card stays as it is and expires on its own cutoff.
+            self._past_cutoff(state, config, plan, week, now_ms)
+            return
         if text is None:
+            reason = "no-links" if not plan.links else "no-waiver-date"
             self._log("waiver-card", now_ms, event="no-card", league=config.key, week=week,
-                      **self._numbers(plan))
+                      reason=reason, **self._numbers(plan))
             return
         if rec is None or rec.state == REPLACED:
             self._new_card(league, state, plan, text, week, now_ms)
@@ -587,6 +593,22 @@ class WaiverService:
             self._post(league, state, rec, plan, text, now_ms)
         else:
             self._update_open(league, state, inputs, rec, plan, text, now_ms)
+
+    def _past_cutoff(
+        self, state: RunState, config: LeagueConfig, plan: ChainPlan, week: int, now_ms: int
+    ) -> None:
+        """No card: the plan's earliest cutoff has passed. When EVERY link's own cutoff has
+        passed and the store has no record for this league and week, tell Eric once (the text is
+        the same on every pass, so ``Notified`` sends it once). While some link is still open,
+        only log: a later pass posts the card once the passed add has left the waiver pool."""
+        self._log("waiver-card", now_ms, event="no-card", league=config.key, week=week,
+                  reason="past-cutoff", **self._numbers(plan))
+        all_passed = all(k.cutoff_ms is not None and k.cutoff_ms <= now_ms for k in plan.links)
+        if all_passed and not self.store.records(config.key, week):
+            self._notify(
+                state, config, f"waiver claim window missed, week {week}", [],
+                state.week_bucket(week),
+            )
 
     def _stopped_lineup(self) -> bool:
         return read_stop(self.state_dir) is not None
@@ -1023,15 +1045,17 @@ class WaiverService:
             depth=self._depth, history=history,
         )
         wanted = {k.add_id for k in snap.links}
-        # Only the card's own adds compete, and no team is "ahead": the chain's depth limits (how
-        # likely the chain lands) must not cut an add Eric approved. What stays is the bar itself.
+        # Only the card's own adds compete, and no team is "ahead", so every gone chance is 0 and
+        # the chance one lands is 1.0 here: the depth rule (stop at LAND_TARGET after MIN_LINKS)
+        # would cut every approved add after the second. It is off for filing. What stays is the
+        # bar itself and CHAIN_MAX (a card never shows more than that).
         narrowed = replace(
             inputs,
             teams_ahead=(),
             excluded=frozenset(fa.player_id for fa in inputs.free_agents) - wanted,
         )
         try:
-            plan = narrowed.build(drop_id=drop)
+            plan = narrowed.build(drop_id=drop, depth_rule=False)
         except ValueError:
             return FAILED, f"Not filed: {snap.drop_name} can't be dropped now", None
         still_ok = {k.add_id for k in plan.links}

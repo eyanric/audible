@@ -193,8 +193,14 @@ def test_droppables_capped_at_25() -> None:
 
 
 def test_chain_shares_one_drop_best_first() -> None:
-    adds = [fa(9103, proj=9.0), fa(9101, proj=14.0), fa(9102, proj=12.0)]
-    p = plan(adds)
+    # one active team ahead and every add trending: gone 0.34 each, so the chain lands
+    # 1 - 0.34 = 0.66 after one link and 1 - 0.34^2 = 1 - 0.1156 = 0.8844 after two: under 0.90,
+    # so the third link stays (with nobody ahead the chain would stop at two)
+    adds = [
+        fa(9103, proj=9.0, change=10.0), fa(9101, proj=14.0, change=10.0),
+        fa(9102, proj=12.0, change=10.0),
+    ]
+    p = plan(adds, teams=teams(1))
     assert p.drop is not None and (p.drop.player_id, p.drop.score) == (305, 400)
     assert [(lk.add_id, lk.gain) for lk in p.links] == [(9101, 1000), (9102, 800), (9103, 500)]
     assert p.add_candidates == 3 and p.drop_candidates == 5
@@ -229,46 +235,64 @@ def test_free_agent_never_in_chain() -> None:
 
 
 def test_depth_stops_at_land_target() -> None:
-    # 2 active teams ahead, every add is trending at the full rate: p = 0.34 per team, so each
-    # link is gone 0.5644; the chain lands 0.5644, 0.8103, 0.9173 and stops at three links.
-    adds = [fa(9100 + i, proj=20.0 - i, change=10.0) for i in range(5)]
-    p = plan(adds, teams=teams(2))
-    assert [lk.add_id for lk in p.links] == [9100, 9101, 9102]
-    assert p.links[0].gone_chance == 0.5644
-    assert p.land_chance == 0.9173
+    # 1 active team ahead, every add trending at 5 points: p = 0.04 + 0.30 x 0.5 = 0.19, so each
+    # link is gone 0.19. The chain lands 1 - 0.19 = 0.81 after one link and
+    # 1 - 0.19^2 = 1 - 0.0361 = 0.9639 after two: past 0.90 with MIN_LINKS met, so it stops.
+    adds = [fa(9100 + i, proj=20.0 - i, change=5.0) for i in range(5)]
+    p = plan(adds, teams=teams(1))
+    assert [lk.add_id for lk in p.links] == [9100, 9101]
+    assert p.links[0].gone_chance == 0.19
+    assert p.land_chance == 0.9639
     assert {(x.player_id, x.reason) for x in p.left_out} == {
-        (9103, "not needed: chain lands 0.92"), (9104, "not needed: chain lands 0.92"),
+        (9102, "not needed: chain lands 0.96"), (9103, "not needed: chain lands 0.96"),
+        (9104, "not needed: chain lands 0.96"),
     }
 
 
 def test_depth_max_four() -> None:
-    adds = [fa(9100 + i, proj=20.0 - i) for i in range(6)]
-    p = plan(adds, teams=teams(1))  # gone 0.04 each: nowhere near 0.90
+    # 3 active teams ahead, every add trending at the full rate: p = 0.34 per team, so each link
+    # is gone 1 - 0.66^3 = 1 - 0.287496 = 0.7125. After four links the chain lands
+    # 1 - 0.7125^4 = 1 - 0.25772 = 0.7423: nowhere near 0.90, so only the cap stops it.
+    adds = [fa(9100 + i, proj=20.0 - i, change=10.0) for i in range(6)]
+    p = plan(adds, teams=teams(3))
     assert len(p.links) == CHAIN_MAX == 4
-    assert p.land_chance == round(1 - 0.96**4, 4)
+    assert p.land_chance == 0.7423
     assert [(x.player_id, x.reason) for x in p.left_out] == [
         (9104, "chain full"), (9105, "chain full"),
     ]
 
 
 def test_depth_at_least_one_backup() -> None:
-    five = teams(5, holes=frozenset({POS["WR"]}))  # p = 0.04 + 0.10 = 0.14... plus the trend
-    adds = [fa(9101, proj=20.0, change=10.0), fa(9102, proj=15.0, change=10.0)]
-    p = plan(adds, teams=five)  # p = 0.44 each team: the first link alone lands 0.9450
-    assert gone_chance(adds[0], five) >= 0.90
+    # one active team ahead, no trend: gone 0.04, so the first link alone lands
+    # 1 - 0.04 = 0.96, which is past 0.90. Another add clears the bar, so there is one backup
+    # (MIN_LINKS), and after two the chain lands 1 - 0.04^2 = 1 - 0.0016 = 0.9984.
+    adds = [fa(9101, proj=20.0), fa(9102, proj=15.0)]
+    ahead = teams(1)
+    assert gone_chance(adds[0], ahead) == 0.04
+    p = plan(adds, teams=ahead)
     assert [lk.add_id for lk in p.links] == [9101, 9102]  # still one backup
-    only_one = plan([adds[0]], teams=five)
+    assert p.land_chance == 0.9984
+    only_one = plan([adds[0]], teams=ahead)
     assert [lk.add_id for lk in only_one.links] == [9101]  # nothing to back up with
-    third = plan([*adds, fa(9103, proj=12.0, change=10.0)], teams=five)
-    assert len(third.links) == 2 and [x.player_id for x in third.left_out] == [9103]
+    assert only_one.land_chance == 0.96
+    third = plan([*adds, fa(9103, proj=12.0)], teams=ahead)
+    assert len(third.links) == 2
+    assert [(x.player_id, x.reason) for x in third.left_out] == [
+        (9103, "not needed: chain lands 1.00"),  # 0.9984 shows as 1.00
+    ]
 
 
 def test_depth_cut_adds_in_left_out() -> None:
+    # 1 active team ahead, trending at the full rate: gone 0.34 each. The chain lands
+    # 0.66, 1 - 0.1156 = 0.8844 and 1 - 0.34^3 = 1 - 0.039304 = 0.9607: it stops at three links
+    # and the three adds after them are listed with the reason.
     adds = [fa(9100 + i, proj=20.0 - i, change=10.0) for i in range(6)]
-    p = plan(adds, teams=teams(1))  # gone 0.34 each: 0.34, 0.5644, 0.7129, 0.8310 -> full at four
-    assert len(p.links) == 4
+    p = plan(adds, teams=teams(1))
+    assert len(p.links) == 3
+    assert p.land_chance == 0.9607
     assert [(x.player_id, x.reason) for x in p.left_out] == [
-        (9104, "chain full"), (9105, "chain full"),
+        (9103, "not needed: chain lands 0.96"), (9104, "not needed: chain lands 0.96"),
+        (9105, "not needed: chain lands 0.96"),
     ]
     assert not {x.player_id for x in p.left_out} & {lk.add_id for lk in p.links}
 
@@ -379,12 +403,14 @@ def test_chain_reads_add_projections_by_week() -> None:
 
 
 def test_cutoff_two_hours_before_earliest_waiver_date() -> None:
+    # one active team ahead and every add trending: gone 0.34 each, the chain lands 0.8844 after
+    # two links (1 - 0.34^2), under 0.90, so all three links stay
     adds = [
-        fa(9101, proj=14.0, process=PROCESS_MS + 5_000),
-        fa(9102, proj=12.0, process=PROCESS_MS),
-        fa(9103, proj=10.0, process=PROCESS_MS + 10_000),
+        fa(9101, proj=14.0, process=PROCESS_MS + 5_000, change=10.0),
+        fa(9102, proj=12.0, process=PROCESS_MS, change=10.0),
+        fa(9103, proj=10.0, process=PROCESS_MS + 10_000, change=10.0),
     ]
-    p = plan(adds)
+    p = plan(adds, teams=teams(1))
     assert CUTOFF_BEFORE_MS == 2 * 3_600_000
     assert [lk.cutoff_ms for lk in p.links] == [
         PROCESS_MS + 5_000 - CUTOFF_BEFORE_MS, PROCESS_MS - CUTOFF_BEFORE_MS,

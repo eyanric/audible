@@ -241,8 +241,9 @@ class ChainInputs:
     # ids already used by claims filed this week (build_chain's own ``excluded``)
     excluded: frozenset[int] = field(default_factory=frozenset[int])
 
-    def build(self, drop_id: int | None = None) -> ChainPlan:
-        """The chain for this league, optionally with Eric's dropdown pick as the drop."""
+    def build(self, drop_id: int | None = None, *, depth_rule: bool = True) -> ChainPlan:
+        """The chain for this league, optionally with Eric's dropdown pick as the drop.
+        *depth_rule* is ``build_chain``'s: only the filing step turns it off."""
         return build_chain(
             roster=self.roster,
             result=self.result,
@@ -254,6 +255,7 @@ class ChainInputs:
             factors=self.factors,
             drop_id=drop_id,
             excluded=self.excluded,
+            depth_rule=depth_rule,
         )
 
 
@@ -396,11 +398,19 @@ def gather(
     except Exception as exc:
         depth_error = f"no depth data ({type(exc).__name__})"
 
+    # nflverse's depth rows keep a cut or traded player on his old team, so a player ahead of the
+    # add counts only when ESPN's own pool gives him the add's pro team. A player the pool does
+    # not know, one on another team, and one with none (a free agent, proTeamId 0) are left out
+    # here, before any news is read for him.
     ahead_of: dict[int, tuple[int, ...]] = {}
     if depth_error is None:
         for fa in candidates:
-            ahead_of[fa.player_id] = depth_ahead(
-                depth_rows, id_rows, fa.player_id, fa.position_id
+            ahead_of[fa.player_id] = tuple(
+                tid
+                for tid in depth_ahead(depth_rows, id_rows, fa.player_id, fa.position_id)
+                if (mate := statuses.get(tid)) is not None
+                and mate.pro_team_id > 0
+                and mate.pro_team_id == fa.pro_team_id
             )
 
     # News budget: an OUT teammate's news time scores, so those go first; the add headlines
