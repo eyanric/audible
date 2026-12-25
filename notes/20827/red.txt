@@ -1,0 +1,74 @@
+F.FF.....F                                                               [100%]
+=================================== FAILURES ===================================
+________ test_a_receiver_who_is_also_the_punt_returner_keeps_his_wr_row ________
+
+load = <function load.<locals>.run at 0x7f1c19eb3920>
+
+    def test_a_receiver_who_is_also_the_punt_returner_keeps_his_wr_row(load: Any) -> None:
+        got = _by_gsis(load([_row("00-1", "PR", 1), _row("00-1", "WR", 3)]))
+>       assert got == {"00-1": [("WR", 3)]}
+E       AssertionError: assert {'00-1': [('PR', 1)]} == {'00-1': [('WR', 3)]}
+E         
+E         Differing items:
+E         {'00-1': [('PR', 1)]} != {'00-1': [('WR', 3)]}
+E         Use -v to get more diff
+
+tests/test_depth_chart_slots.py:106: AssertionError
+__ test_a_tie_between_rb_and_kr_keeps_rb_whichever_row_comes_first[kr_first] ___
+
+load = <function load.<locals>.run at 0x7f1c19ed94e0>, order = 'kr_first'
+
+    @pytest.mark.parametrize("order", ["rb_first", "kr_first"])
+    def test_a_tie_between_rb_and_kr_keeps_rb_whichever_row_comes_first(
+        load: Any, order: str
+    ) -> None:
+        rb, kr = _row("00-1", "RB", 2), _row("00-1", "KR", 2)
+        rows = [rb, kr] if order == "rb_first" else [kr, rb]
+>       assert _by_gsis(load(rows)) == {"00-1": [("RB", 2)]}
+E       AssertionError: assert {'00-1': [('KR', 2)]} == {'00-1': [('RB', 2)]}
+E         
+E         Differing items:
+E         {'00-1': [('KR', 2)]} != {'00-1': [('RB', 2)]}
+E         Use -v to get more diff
+
+tests/test_depth_chart_slots.py:115: AssertionError
+_________________ test_a_cornerback_row_does_not_beat_a_wr_row _________________
+
+load = <function load.<locals>.run at 0x7f1c19ed8040>
+
+    def test_a_cornerback_row_does_not_beat_a_wr_row(load: Any) -> None:
+        got = _by_gsis(load([_row("00-1", "LCB", 1), _row("00-1", "WR", 5)]))
+>       assert got == {"00-1": [("WR", 5)]}
+E       AssertionError: assert {'00-1': [('LCB', 1)]} == {'00-1': [('WR', 5)]}
+E         
+E         Differing items:
+E         {'00-1': [('LCB', 1)]} != {'00-1': [('WR', 5)]}
+E         Use -v to get more diff
+
+tests/test_depth_chart_slots.py:120: AssertionError
+____ test_a_returner_is_ahead_of_a_lower_receiver_in_the_waiver_role_factor ____
+
+load = <function load.<locals>.run at 0x7f1c19ed9800>
+
+    def test_a_returner_is_ahead_of_a_lower_receiver_in_the_waiver_role_factor(load: Any) -> None:
+        from audible.autopilot.news_factor import depth_ahead, load_depth_rows
+    
+        rows = [
+            _row("00-1", "WR", 1, name="Made Up One"),
+            _row("00-2", "PR", 1, name="Made Up Returner"),
+            _row("00-2", "WR", 2, name="Made Up Returner"),
+            _row("00-3", "WR", 4, name="Made Up Add"),
+            _row("00-9", "WR", 1, team="ZZZ", name="Made Up Other Team"),
+        ]
+        load(rows)  # fills the cache; load_depth_rows reads it from disk
+        depth = load_depth_rows(SEASON, fresh=False)
+    
+        returner = next(r for r in depth if r.gsis_id == "00-2")
+>       assert (returner.pos_abb, returner.pos_rank) == ("WR", 2)
+E       AssertionError: assert ('PR', 1) == ('WR', 2)
+E         
+E         At index 0 diff: 'PR' != 'WR'
+E         Use -v to get more diff
+
+tests/test_depth_chart_slots.py:191: AssertionError
+4 failed, 6 passed in 0.57s

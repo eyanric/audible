@@ -28,6 +28,7 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 - Autopilot lineup: an injury status outside the known ones, and an unstartable starter that stays in because nobody could replace him or his game is over by the schedule while ESPN has not locked him, are reported in one notice of their own, one line per player, said once (ESPN reads review F4)
 - Autopilot lineup: when the cached schedule says an Out, IR, Doubtful or suspended starter's game is over while ESPN says he is not locked, the schedule is read again once per season and pass, past the cache, and the lineup is solved again; a failed re-read (a 401 too) says nothing, keeps the cache file and the old schedule (ESPN reads review F10, case a)
 - Waiver path: a team defense (negative ESPN id) is read like any other player by the free-agent and pool parsers, so it can be offered as an add, claimed and read back; only id 0, -1, a missing id and one that is not an int are unreadable, and no news is asked for a defense (waiver-advice review F2)
+- Depth chart: a player keeps his position row (QB, RB, WR, TE, FB, K) over his kick or punt return row, so a receiver listed WR3 and PR1 stays WR3 on the waiver role factor (he now counts as ahead of a lower-ranked add, and as an add he has depth data) and on the draft board (it said `PR1`); a draft cockpit keeps its cached `depth_chart_slots_2026` frame until its cache is wiped
 
 ## [0.5.0] - 2026-12-20
 

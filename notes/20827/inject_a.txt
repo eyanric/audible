@@ -1,0 +1,5 @@
+FAILED tests/test_depth_chart_slots.py::test_a_receiver_who_is_also_the_punt_returner_keeps_his_wr_row
+FAILED tests/test_depth_chart_slots.py::test_a_tie_between_rb_and_kr_keeps_rb_whichever_row_comes_first[kr_first]
+FAILED tests/test_depth_chart_slots.py::test_a_cornerback_row_does_not_beat_a_wr_row
+FAILED tests/test_depth_chart_slots.py::test_a_returner_is_ahead_of_a_lower_receiver_in_the_waiver_role_factor
+4 failed, 6 passed in 0.36s
