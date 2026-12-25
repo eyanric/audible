@@ -204,6 +204,36 @@ def test_mark_taken_and_undo_round_trip(client: TestClient) -> None:
     assert "p007" in {p["id"] for p in undone["best_available"]}
 
 
+def test_mark_taken_refuses_an_id_that_is_not_on_the_board(
+    client: TestClient, service: CockpitService
+) -> None:
+    """Review 2026-12-25 finding 1: a typo was recorded as a real pick and moved the clock.
+    The page shows a failed mark for any answer that is not ok, so the refusal is a 422."""
+    before = client.get("/api/state").json()["clock"]["current_pick"]
+    for text in ("zzz", "Player 007"):
+        res = client.post("/api/taken", json={"player_id": text})
+        assert res.status_code == 422
+        assert "not on the board" in res.json()["detail"]
+    assert service.session.manual_picks == []
+    assert client.get("/api/state").json()["clock"]["current_pick"] == before
+
+
+def test_mark_taken_with_a_name_gives_the_id(client: TestClient) -> None:
+    res = client.post("/api/taken", json={"player_id": "Player 007"})
+    assert res.status_code == 422
+    assert "p007" in res.json()["detail"]
+
+
+def test_mark_taken_with_no_board_built_is_accepted_as_before_holds_today(
+    tmp_path: Path, sleeper_config: LeagueConfig
+) -> None:
+    """holds today: with no board there is nothing to check the id against."""
+    cold = CockpitService(sleeper_config, state_dir=tmp_path)
+    res = TestClient(create_app(cold, warm=False)).post("/api/taken", json={"player_id": "x1"})
+    assert res.status_code == 200
+    assert [p.player_id for p in cold.session.manual_picks] == ["x1"]
+
+
 def test_mark_taken_advances_the_clock(client: TestClient, service: CockpitService) -> None:
     """Reversal of the old contract, deliberately -- see test_service. A hand-entered pick is
     a pick: it is numbered, attributed to the team on the clock, and it moves the draft on."""

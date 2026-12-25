@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
@@ -101,6 +101,13 @@ def create_app(
     @app.post("/api/taken")
     def api_taken(ref: PlayerRef) -> JSONResponse:
         if ref.player_id:
+            # Same rule as the `mark_taken` tool: an id off the board is not a pick. 422 with
+            # a `detail`, because the page shows a failed mark for any answer that is not ok.
+            from .mcp import unknown_id_message
+
+            problem = unknown_id_message(service, ref.player_id)
+            if problem is not None:
+                raise HTTPException(status_code=422, detail=problem)
             service.mark_taken(ref.player_id)
         return JSONResponse(build_state(service))
 
@@ -112,6 +119,9 @@ def create_app(
     @app.get("/healthz")
     def healthz() -> JSONResponse:
         """Liveness is not the question -- a live process serving a stale board is the danger."""
+        # A dead feed deliberately does NOT fail this (review 2026-12-25, finding 5): Haven
+        # uses it as the readiness probe, and a 503 would pull the page mid-draft while the
+        # draft is being mirrored by hand. Feed health is reported in the body instead.
         board = service.board
         age = service.health.age_s()
         problems: list[str] = []

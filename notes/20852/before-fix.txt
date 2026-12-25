@@ -1,0 +1,142 @@
+E       AssertionError: No available player matches 'Kenneth Walker III'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: No available player matches 'Marvin Harrison Jr.'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: No available player matches 'marvin harrison jr'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: No available player matches 'AJ Brown'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: No available player matches 'JaMarr Chase'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: No available player matches 'Amon Ra St Brown'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: No available player matches 'Cee Dee Lamb'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: No available player matches 'Josh  Allen'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: No available player matches 'Jose Nunez'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: No available player matches 'Josh Hines Allen'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: assert ['Josh Allens... 'Josh Allen'] == ['Josh Allen'...osh Allenson']
+E         
+E         At index 0 diff: 'Josh Allenson' != 'Josh Allen'
+E         Use -v to get more diff
+E       AssertionError: No available player matches 'Rams'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: No available player matches 'Rams defense'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: No available player matches 'Rams D/ST'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: No available player matches 'Los Angeles Rams'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: No available player matches 'lar defense'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       AssertionError: No available player matches 'LAR DST'. He may be drafted, or outside the top of the board.
+E       assert False is True
+E       KeyError: 'matches'
+E       KeyError: 'matches'
+E       AssertionError: assert 'DB' == 'DEF'
+E         
+E         - DEF
+E         + DB
+E       AssertionError: assert 'LB' == 'DEF'
+E         
+E         - DEF
+E         + LB
+E       KeyError: 'matches'
+E       KeyError: 'matches'
+E       assert True is False
+E       assert True is False
+E       assert 'player name' in "No available player matches '..'. He may be drafted, or outside the top of the board."
+E       assert 'player name' in "No available player matches 'Jr'. He may be drafted, or outside the top of the board."
+E       assert 'matched nobody on the board or among the picks' in "No available player matches 'Zzyzx Qwerty'. He may be drafted, or outside the top of the board."
+E       AssertionError: assert [] == [('Nico Collins', 5)]
+E         
+E         Right contains one more item: ('Nico Collins', 5)
+E         Use -v to get more diff
+E       KeyError: 'already_drafted'
+E       KeyError: 'total_matches'
+E           fastmcp.exceptions.ToolError: 1 validation error for call[mark_taken]
+E           off_board
+E             Unexpected keyword argument [type=unexpected_keyword_argument, input_value=True, input_type=bool]
+E               For further information visit https://errors.pydantic.dev/2.13/v/unexpected_keyword_argument
+E       AssertionError: assert [] == ['A.J. Brown'... Lamb', 'LAR']
+E         
+E         Right contains 3 more items, first extra item: 'A.J. Brown'
+E         Use -v to get more diff
+E       KeyError: 'chosen_among'
+E       KeyError: 'notes'
+E       AssertionError: assert [{'id': 'p021...: 'SEA', ...}] == []
+E         
+E         Left contains 2 more items, first extra item: {'id': 'p021', 'name': 'Josh Allenson', 'position': 'TE', 'team': 'XX', ...}
+E         Use -v to get more diff
+E       KeyError: 'drafted'
+E       KeyError: 'chosen_among'
+E       AssertionError: assert [] == ['DEN', 'LAR', 'NO']
+E         
+E         Right contains 3 more items, first extra item: 'DEN'
+E         Use -v to get more diff
+E       AssertionError: assert [] == ['DEN', 'LAR', 'NO']
+E         
+E         Right contains 3 more items, first extra item: 'DEN'
+E         Use -v to get more diff
+E       AssertionError: assert [] == ['DEN', 'LAR', 'NO']
+E         
+E         Right contains 3 more items, first extra item: 'DEN'
+E         Use -v to get more diff
+E       AssertionError: assert [] == ['DEN', 'LAR', 'NO']
+E         
+E         Right contains 3 more items, first extra item: 'DEN'
+E         Use -v to get more diff
+E       AssertionError: assert [] == ['DEN', 'LAR', 'NO']
+E         
+E         Right contains 3 more items, first extra item: 'DEN'
+E         Use -v to get more diff
+E       assert []
+E       assert []
+E       AssertionError: None
+E       assert []
+E       AssertionError: None
+E       assert []
+E       AssertionError: None
+E       assert []
+E       AssertionError: None
+E       assert []
+E       AssertionError: None
+E       assert []
+E       assert (None)
+E       assert (None)
+E       assert (None)
+E       AssertionError: assert [{'id': 'p031...: 'JAX', ...}] == []
+E         
+E         Left contains 2 more items, first extra item: {'id': 'p031', 'name': 'Chris Jones', 'position': 'DL', 'team': 'KC', ...}
+E         Use -v to get more diff
+E           AssertionError: assert 'DEF' in 'QB/RB/WR/TE/K/DL/LB/DB'
+E       assert True is False
+E       assert True is False
+E       assert True is False
+E       assert True is False
+E       assert True is False
+E           fastmcp.exceptions.ToolError: 1 validation error for call[mark_taken]
+E           off_board
+E             Unexpected keyword argument [type=unexpected_keyword_argument, input_value=True, input_type=bool]
+E               For further information visit https://errors.pydantic.dev/2.13/v/unexpected_keyword_argument
+E           fastmcp.exceptions.ToolError: 1 validation error for call[mark_taken]
+E           off_board
+E             Unexpected keyword argument [type=unexpected_keyword_argument, input_value=True, input_type=bool]
+E               For further information visit https://errors.pydantic.dev/2.13/v/unexpected_keyword_argument
+E       AssertionError: assert 'off_board' in {'player_id': {'type': 'string'}}
+E       AssertionError: assert ('pick 1' in 'already marked')
+E       AssertionError: assert 'draft is full' in 'already marked'
+E       AssertionError: assert ('p060' in 'nothing to undo')
+E       assert [20, 19, 18, 17, 16, 15, ...] == [20, 19, 18, 17, 16, 15, ...]
+E         
+E         Right contains 8 more items, first extra item: 8
+E         Use -v to get more diff
+        The page shows a failed mark for any answer that is not ok, so the refusal is a 422."""
+E           assert 200 == 422
+E            +  where 200 = <Response [200 OK]>.status_code
+E       assert 200 == 422
+E        +  where 200 = <Response [200 OK]>.status_code
+69 failed, 56 passed, 1 warning in 6.17s
