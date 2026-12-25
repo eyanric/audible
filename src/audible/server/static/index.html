@@ -1595,6 +1595,12 @@ function setFilter(key) {
 
 /* ───────────────────────── top bar ─────────────────────────── */
 
+/* The board failed or is not built yet: the payload then has no clock, roster or recent
+   picks, so "none" in a column means "not sent", not "none". Same test as renderCentre. */
+function boardDown(d) {
+  return !!d && (d.ok === false || d.board_ready === false);
+}
+
 function renderTop(d) {
   var top = $("top");
   var draft = d.draft || {};
@@ -1659,7 +1665,13 @@ function renderTop(d) {
   var n = clock.picks_until_me;
   var wordMode = null, subText = "";
 
-  if (!started) {
+  if (boardDown(d)) {
+    // F10. No board, no clock in the payload: say that, not "slot unresolved".
+    wordMode = d.ok === false ? "Board failed" : "Board not ready";
+    subText = d.ok === false
+      ? "no clock until the board is built · see the message below"
+      : "building the board · no clock until it is ready";
+  } else if (!started) {
     wordMode = "Draft not started";
     subText = [draft.type, draft.rounds ? draft.rounds + " rounds" : null].filter(Boolean).join("  ·  ");
   } else if (complete) {
@@ -1767,8 +1779,20 @@ function renderSync() {
   } else if (sync.status === "failing") {
     cls = "bad";
     msg = "Feed failing · last good " + (sync.last_success || "—");
-  } else if (silence != null && silence >= pickSilenceLimit()) {
-    /* ABOVE the age branches on purpose. This is the case where every age below is small and
+  } else if (sync.status === "starting" || (sync.age_s === null && !sync.last_error)) {
+    /* F7. The server has not reached the platform since it started, so `age_s` is null and
+       there is nothing to age: the page's own counting would read "updated just now" for
+       as long as the first poll takes. The picks on screen were restored from disk and are
+       not trusted until a poll succeeds (service.restore). */
+    cls = "warn";
+    msg = "waiting for the feed"
+      + (((S.data.recent_picks || []).length > 0) ? " · picks shown are from disk" : "");
+  } else if (sync.picks_stale === true) {
+    /* F8. The SERVER's word, as in the alert strip: one definition of silent, and none for a
+       pause (service.picks_stale is false while the platform says paused). The page's own
+       counting between two polls moves the seconds only, never the state.
+
+       ABOVE the age branches on purpose. This is the case where every age below is small and
        green — the poll is working, so nothing else here can see the problem. It sits below
        `failing` only because a feed that is openly erroring already says so more precisely. */
     cls = "dead";
@@ -1782,6 +1806,11 @@ function renderSync() {
   } else {
     cls = "";
     msg = "updated " + fmtAge(age);
+    // A pause is quiet on purpose: the silence stays on the chip as plain words, no alarm.
+    if (silence != null && silence >= pickSilenceLimit()) {
+      msg += " · " + ((S.data.draft || {}).status === "paused" ? "draft paused · " : "")
+        + "no pick for " + fmtDuration(silence);
+    }
   }
 
   setClassName(chip, cls);
@@ -1856,6 +1885,7 @@ function renderRoster(d) {
   var roster = d.roster || {};
   var slots = roster.slots || [];
   var unfilled = roster.unfilled || [];
+  setText($("rosterCalm"), boardDown(d) ? "Waiting for the board." : "No roster yet.");
   setHidden($("rosterCalm"), slots.length > 0);
 
   reconcile($("rosterList"), slots,
@@ -1900,7 +1930,9 @@ function renderRoster(d) {
     setText($("slotLine"), "Draft slot " + clock.my_slot
       + (clock.my_slot_source ? "  ·  " + clock.my_slot_source : ""));
   } else {
-    setText($("slotLine"), "Draft slot unresolved");
+    // No clock in the payload also when there is no board: "unresolved" would be a claim
+    // about the slot, which the server knows.
+    setText($("slotLine"), boardDown(d) ? "Draft slot: waiting for the board" : "Draft slot unresolved");
   }
   var dr = d.draft || {}, lg = d.league || {};
   setText($("draftLine"), [dr.type, dr.rounds ? dr.rounds + " rounds" : null,
@@ -2135,6 +2167,7 @@ function renderRight(d) {
     if (counts[b] !== counts[a]) return counts[b] - counts[a];
     return KNOWN_POS.indexOf(a) - KNOWN_POS.indexOf(b);
   });
+  setText($("countsEmpty"), boardDown(d) ? "waiting for the board" : "no picks yet");
   setHidden($("countsEmpty"), keys.length > 0);
   reconcile($("countsChips"), keys,
     function (k) { return k; },
@@ -2213,6 +2246,7 @@ function renderRight(d) {
     });
 
   var picks = (d.recent_picks || []).slice(0, 12);
+  setText($("picksCalm"), boardDown(d) ? "Waiting for the board." : "No picks yet.");
   setHidden($("picksCalm"), picks.length > 0);
   setText($("picksHint"), picks.length ? "newest first" : "");
   reconcile($("picksList"), picks,
@@ -2303,6 +2337,21 @@ function applyState(d) {
   render(d);
 }
 
+/* The Undo stack as the server names it: its one undoable hand pick, or nothing. */
+function serverStack(u, n) {
+  u = u || {};
+  return (u.available === true && u.player_id != null)
+    ? [{ id: String(u.player_id), name: u.name || String(u.player_id), seq: n }]
+    : [];
+}
+
+/* Does this answer's state still offer the player? Only the board lists say so: a player
+   the room (or the feed) took is in neither. */
+function offers(d, id) {
+  var rows = ((d && d.best_available) || []).concat((d && d.grab_now) || []);
+  return rows.some(function (p) { return String(p.id) === id; });
+}
+
 /* ORDER (F6). Every request is numbered as it is sent, and a state is applied only if no
    answer to a LATER request has been applied. The network may deliver answers in any order;
    the server answered each correctly, and an older state applied after a newer one put a
@@ -2328,10 +2377,7 @@ function acceptState(n, d) {
   // already decides whether Undo is enabled; this decides WHICH player it names and takes.)
   if (S.stackStaleSeq !== null && n > S.stackStaleSeq) {
     S.stackStaleSeq = null;
-    var u = d.undo || {};
-    S.takenStack = (u.available === true && u.player_id != null)
-      ? [{ id: String(u.player_id), name: u.name || String(u.player_id), seq: n }]
-      : [];
+    S.takenStack = serverStack(d.undo, n);
   }
   applyState(d);
   return true;
@@ -2488,15 +2534,28 @@ function markTaken(id, name) {
   var h = post("/api/taken", id);
   h.promise.then(function (j) {
     delete S.markPending[key];
-    stackAdd({ id: key, name: label, seq: n });
-    setNote(n, "Marked taken: " + label, false);
-    // The done style now means the server said yes.
-    markRows(key, function (rec) { flashMark(rec, mine); });
+    // F9. The words, the done style and the Undo stack come from what the SERVER did, not
+    // from the fact that it answered. `action.done` false is a mark that recorded nothing
+    // (the feed already had him, or the draft is full); an answer without `action` is an
+    // older server and is read as it always was.
+    var done = !(j && j.action && j.action.done === false);
+    if (done) {
+      stackAdd({ id: key, name: label, seq: n });
+      setNote(n, "Marked taken: " + label, false);
+      // The done style now means the server said yes.
+      markRows(key, function (rec) { flashMark(rec, mine); });
+    } else {
+      markRows(key, setMarkLabel);
+      // Short: the note slot ellipsises at about 35 characters, and the NAME comes last.
+      setNote(n, (j.clock && j.clock.complete === true
+        ? "Draft is full: " : "Already off the board: ") + label, false);
+    }
     if (!acceptState(n, j)) {
       // An answer to a later request is already applied, so this state is older than what
       // the page shows -- but the server DID record him: he is not live, and the page asks
-      // again at once to see where things stand.
-      S.shadow[key] = n;
+      // again at once to see where things stand. (A mark that recorded nothing says
+      // nothing about whether he is live.)
+      if (done) S.shadow[key] = n;
       if (S.data) render(S.data);
       poll(true);
     }
@@ -2541,9 +2600,21 @@ function undoTaken() {
   var h = post("/api/taken/undo", target.id);
   h.promise.then(function (j) {
     S.undoPending = null;
-    S.takenStack = S.takenStack.filter(function (e) { return e.id !== String(target.id); });
-    delete S.shadow[String(target.id)];
-    setNote(n, "Undone: " + target.name, false);
+    var tid = String(target.id);
+    S.takenStack = S.takenStack.filter(function (e) { return e.id !== tid; });
+    delete S.shadow[tid];
+    // F9. `action.done` false: the server undid nothing -- the sync took the pick over, or
+    // somebody else already undid it. Said as that, and the entry is dropped (above). What
+    // Undo offers next is what the server's `undo` names, not what this page remembers.
+    var done = !(j && j.action && j.action.done === false);
+    if (done) {
+      setNote(n, "Undone: " + target.name, false);
+    } else {
+      setNote(n, target.name + (offers(j, tid)
+        ? " is already back" : " was picked in the room"), false);
+      if (n > S.appliedSeq) S.takenStack = serverStack(j.undo, n);
+      else S.stackStaleSeq = Math.max(S.stackStaleSeq || 0, n);
+    }
     if (!acceptState(n, j)) poll(true);
   }).catch(function (err) {
     S.undoPending = null;

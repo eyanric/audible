@@ -1,0 +1,127 @@
+FFFFFFF.                                                                 [100%]
+=================================== FAILURES ===================================
+___________________________ test_a_new_mark_is_done ____________________________
+
+client = <starlette.testclient.TestClient object at 0x7f2254902870>
+
+    def test_a_new_mark_is_done(client: TestClient) -> None:
+        body = _post(client, "/api/taken", "p001")
+>       assert body["action"] == {"kind": "mark", "player_id": "p001", "done": True}
+               ^^^^^^^^^^^^^^
+E       KeyError: 'action'
+
+tests/test_taken_answers.py:52: KeyError
+------------------------------ Captured log call -------------------------------
+WARNING  audible.server.state:state.py:470 data age: Sleeper 2026 DB projections (sleeper_projections_2026_DB.json) is not in the cache; not counted
+WARNING  audible.server.state:state.py:470 data age: Sleeper 2026 DEF projections (sleeper_projections_2026_DEF.json) is not in the cache; not counted
+WARNING  audible.server.state:state.py:470 data age: Sleeper 2026 DL projections (sleeper_projections_2026_DL.json) is not in the cache; not counted
+WARNING  audible.server.state:state.py:470 data age: Sleeper 2026 K projections (sleeper_projections_2026_K.json) is not in the cache; not counted
+WARNING  audible.server.state:state.py:470 data age: Sleeper 2026 LB projections (sleeper_projections_2026_LB.json) is not in the cache; not counted
+WARNING  audible.server.state:state.py:470 data age: Sleeper 2026 QB projections (sleeper_projections_2026_QB.json) is not in the cache; not counted
+WARNING  audible.server.state:state.py:470 data age: Sleeper 2026 RB projections (sleeper_projections_2026_RB.json) is not in the cache; not counted
+WARNING  audible.server.state:state.py:470 data age: Sleeper 2026 TE projections (sleeper_projections_2026_TE.json) is not in the cache; not counted
+WARNING  audible.server.state:state.py:470 data age: Sleeper 2026 WR projections (sleeper_projections_2026_WR.json) is not in the cache; not counted
+__________ test_a_mark_for_a_player_the_feed_already_had_is_not_done ___________
+
+client = <starlette.testclient.TestClient object at 0x7f22512a6ed0>
+service = <audible.draft.service.CockpitService object at 0x7f2256db5790>
+
+    def test_a_mark_for_a_player_the_feed_already_had_is_not_done(
+        client: TestClient, service: CockpitService
+    ) -> None:
+        service.session.picks = [Pick(pick_no=1, round=1, draft_slot=1, player_id="p001")]
+        body = _post(client, "/api/taken", "p001")
+>       assert body["action"] == {"kind": "mark", "player_id": "p001", "done": False}
+               ^^^^^^^^^^^^^^
+E       KeyError: 'action'
+
+tests/test_taken_answers.py:61: KeyError
+_____ test_a_mark_on_a_full_draft_is_not_done_and_the_answer_says_complete _____
+
+client = <starlette.testclient.TestClient object at 0x7f22549011c0>
+service = <audible.draft.service.CockpitService object at 0x7f22512c7770>
+
+    def test_a_mark_on_a_full_draft_is_not_done_and_the_answer_says_complete(
+        client: TestClient, service: CockpitService
+    ) -> None:
+        capacity = service.config.num_teams * 2
+        service.session.rounds = 2
+        service.session.picks = [
+            Pick(pick_no=n, round=1, draft_slot=1, player_id=f"p{n:03d}")
+            for n in range(1, capacity + 1)
+        ]
+        body = _post(client, "/api/taken", "p150")
+>       assert body["action"] == {"kind": "mark", "player_id": "p150", "done": False}
+               ^^^^^^^^^^^^^^
+E       KeyError: 'action'
+
+tests/test_taken_answers.py:75: KeyError
+______________________ test_a_mark_with_no_id_is_not_done ______________________
+
+client = <starlette.testclient.TestClient object at 0x7f225052d940>
+
+    def test_a_mark_with_no_id_is_not_done(client: TestClient) -> None:
+        body = _post(client, "/api/taken", None)
+>       assert body["action"] == {"kind": "mark", "player_id": None, "done": False}
+               ^^^^^^^^^^^^^^
+E       KeyError: 'action'
+
+tests/test_taken_answers.py:81: KeyError
+_________ test_an_undo_of_a_hand_pick_is_done_and_a_second_one_is_not __________
+
+client = <starlette.testclient.TestClient object at 0x7f225485dfa0>
+
+    def test_an_undo_of_a_hand_pick_is_done_and_a_second_one_is_not(client: TestClient) -> None:
+        _post(client, "/api/taken", "p001")
+        first = _post(client, "/api/taken/undo", "p001")
+>       assert first["action"] == {"kind": "undo", "player_id": "p001", "done": True}
+               ^^^^^^^^^^^^^^^
+E       KeyError: 'action'
+
+tests/test_taken_answers.py:87: KeyError
+____________ test_an_undo_of_a_pick_the_feed_took_over_is_not_done _____________
+
+client = <starlette.testclient.TestClient object at 0x7f225012f800>
+service = <audible.draft.service.CockpitService object at 0x7f225051b050>
+
+    def test_an_undo_of_a_pick_the_feed_took_over_is_not_done(
+        client: TestClient, service: CockpitService
+    ) -> None:
+        _post(client, "/api/taken", "p001")
+        # the feed delivers the same pick: the hand pick is dropped, the pick is synced
+        service.session.picks = [Pick(pick_no=1, round=1, draft_slot=1, player_id="p001")]
+        service.session.manual_picks = []
+        body = _post(client, "/api/taken/undo", "p001")
+>       assert body["action"] == {"kind": "undo", "player_id": "p001", "done": False}
+               ^^^^^^^^^^^^^^
+E       KeyError: 'action'
+
+tests/test_taken_answers.py:100: KeyError
+_____ test_an_undo_of_another_player_leaves_the_hand_pick_and_is_not_done ______
+
+client = <starlette.testclient.TestClient object at 0x7f2250589bb0>
+
+    def test_an_undo_of_another_player_leaves_the_hand_pick_and_is_not_done(
+        client: TestClient,
+    ) -> None:
+        _post(client, "/api/taken", "p001")
+        body = _post(client, "/api/taken/undo", "p002")
+>       assert body["action"] == {"kind": "undo", "player_id": "p002", "done": False}
+               ^^^^^^^^^^^^^^
+E       KeyError: 'action'
+
+tests/test_taken_answers.py:109: KeyError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /work/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_taken_answers.py::test_a_new_mark_is_done - KeyError: 'action'
+FAILED tests/test_taken_answers.py::test_a_mark_for_a_player_the_feed_already_had_is_not_done
+FAILED tests/test_taken_answers.py::test_a_mark_on_a_full_draft_is_not_done_and_the_answer_says_complete
+FAILED tests/test_taken_answers.py::test_a_mark_with_no_id_is_not_done - KeyE...
+FAILED tests/test_taken_answers.py::test_an_undo_of_a_hand_pick_is_done_and_a_second_one_is_not
+FAILED tests/test_taken_answers.py::test_an_undo_of_a_pick_the_feed_took_over_is_not_done
+FAILED tests/test_taken_answers.py::test_an_undo_of_another_player_leaves_the_hand_pick_and_is_not_done

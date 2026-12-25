@@ -35,6 +35,21 @@ class PlayerRef(BaseModel):
     player_id: str | None = None
 
 
+def _answer(service: CockpitService, kind: str, player_id: str | None, done: bool) -> dict:
+    """The state, plus what the request itself did (review F9 of 2026-12-25).
+
+    Both routes answer 200 with the whole state whether or not a pick was recorded or undone
+    -- a player the feed already delivered, a full draft, a pick the feed took over -- so the
+    page could not tell "recorded" from "nothing happened" and worded its note and kept its
+    Undo stack from the browser's own guess. `action` is that answer, straight from what
+    `mark_taken` / `undo_taken` returned. GET /api/state has no such key: it is not an answer.
+    """
+    return {
+        **build_state(service),
+        "action": {"kind": kind, "player_id": player_id, "done": done},
+    }
+
+
 def _build_news_poller(service: CockpitService):
     """A NewsPoller, or None when polling is off or its inputs are missing.
 
@@ -108,13 +123,15 @@ def create_app(
             problem = unknown_id_message(service, ref.player_id)
             if problem is not None:
                 raise HTTPException(status_code=422, detail=problem)
-            service.mark_taken(ref.player_id)
-        return JSONResponse(build_state(service))
+            done = service.mark_taken(ref.player_id)
+        else:
+            done = False
+        return JSONResponse(_answer(service, "mark", ref.player_id, done))
 
     @app.post("/api/taken/undo")
     def api_taken_undo(ref: PlayerRef) -> JSONResponse:
-        service.undo_taken(ref.player_id)
-        return JSONResponse(build_state(service))
+        done = service.undo_taken(ref.player_id) is not None
+        return JSONResponse(_answer(service, "undo", ref.player_id, done))
 
     @app.get("/healthz")
     def healthz() -> JSONResponse:

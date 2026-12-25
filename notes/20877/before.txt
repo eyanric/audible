@@ -1,0 +1,224 @@
+FFFF..FF..F.FF..                                                         [100%]
+=================================== FAILURES ===================================
+___ test_a_mark_of_a_player_the_feed_already_had_says_so_and_plants_no_undo ____
+
+tab = Tab(page=<Page url='http://127.0.0.1:44899/'>, cp=Cockpit(url='http://127.0.0.1:44899', proc=<Popen: returncode: None args: ['/work/.venv/bin/python', '-c', '\nimport sy...>), console=[])
+
+    def test_a_mark_of_a_player_the_feed_already_had_says_so_and_plants_no_undo(tab: Tab) -> None:
+        page, cp = tab.page, tab.cp
+        mark_by_click(tab, "p003")  # a real hand mistake, so there is something real to undo
+        stop_polling(tab)
+        ctl(cp, "/__feed", ids=["p001"])  # the feed delivers pick 1; this page does not know yet
+        assert page.locator(row_button("p001")).count() == 1, "the stale row must still be shown"
+    
+        before = note(page)
+        click_at(page, row_button("p001"))
+        msg = wait_note_changes(page, before)
+    
+>       assert "Marked taken" not in msg, msg
+E       AssertionError: Marked taken: Player 001
+E       assert 'Marked taken' not in 'Marked taken: Player 001'
+E         
+E         'Marked taken' is contained here:
+E           Marked taken: Player 001
+
+tests/test_ui_words.py:252: AssertionError
+_________ test_a_mark_after_the_draft_filled_up_says_the_draft_is_full _________
+
+tab = Tab(page=<Page url='http://127.0.0.1:44899/'>, cp=Cockpit(url='http://127.0.0.1:44899', proc=<Popen: returncode: None args: ['/work/.venv/bin/python', '-c', '\nimport sy...>), console=[])
+
+    def test_a_mark_after_the_draft_filled_up_says_the_draft_is_full(tab: Tab) -> None:
+        page, cp = tab.page, tab.cp
+        stop_polling(tab)
+        # 128 picks, none of them p001: the draft is full and p001 is still on this page's board
+        ctl(cp, "/__feed", ids=[f"p{n:03d}" for n in range(2, 130)])
+        assert page.locator(row_button("p001")).count() == 1
+    
+        before = note(page)
+        click_at(page, row_button("p001"))
+        msg = wait_note_changes(page, before)
+    
+>       assert "Marked taken" not in msg, msg
+E       AssertionError: Marked taken: Player 001
+E       assert 'Marked taken' not in 'Marked taken: Player 001'
+E         
+E         'Marked taken' is contained here:
+E           Marked taken: Player 001
+
+tests/test_ui_words.py:279: AssertionError
+___ test_an_undo_of_a_pick_the_feed_took_over_says_he_was_picked_in_the_room ___
+
+tab = Tab(page=<Page url='http://127.0.0.1:44899/'>, cp=Cockpit(url='http://127.0.0.1:44899', proc=<Popen: returncode: None args: ['/work/.venv/bin/python', '-c', '\nimport sy...>), console=[])
+
+    def test_an_undo_of_a_pick_the_feed_took_over_says_he_was_picked_in_the_room(tab: Tab) -> None:
+        page, cp = tab.page, tab.cp
+        mark_by_click(tab, "p001")
+        assert undo_state(page)["label"] == "Undo: Player 001"
+        stop_polling(tab)
+        ctl(cp, "/__feed", ids=["p001"])  # the room made the same pick; the feed has it now
+    
+        before = note(page)
+        click_at(page, "#undoBtn")
+        msg = wait_note_changes(page, before)
+    
+>       assert "Undone" not in msg, msg
+E       AssertionError: Undone: Player 001
+E       assert 'Undone' not in 'Undone: Player 001'
+E         
+E         'Undone' is contained here:
+E           Undone: Player 001
+E         ? ++++++
+
+tests/test_ui_words.py:298: AssertionError
+_ test_an_undo_already_done_elsewhere_says_he_is_already_back_and_offers_the_servers _
+
+tab = Tab(page=<Page url='http://127.0.0.1:44899/'>, cp=Cockpit(url='http://127.0.0.1:44899', proc=<Popen: returncode: None args: ['/work/.venv/bin/python', '-c', '\nimport sy...>), console=[])
+
+    def test_an_undo_already_done_elsewhere_says_he_is_already_back_and_offers_the_servers(
+        tab: Tab,
+    ) -> None:
+        page, cp = tab.page, tab.cp
+        mark_by_click(tab, "p002")
+        mark_by_click(tab, "p001")
+        assert undo_state(page)["label"] == "Undo: Player 001"
+        stop_polling(tab)
+        # another client (the MCP tool, a second tab) takes both back and makes a different pick
+        api(cp, "/api/taken/undo", "p001")
+        api(cp, "/api/taken/undo", "p002")
+        api(cp, "/api/taken", "p003")
+    
+        before = note(page)
+        click_at(page, "#undoBtn")
+        msg = wait_note_changes(page, before)
+    
+>       assert "Undone" not in msg, msg
+E       AssertionError: Undone: Player 001
+E       assert 'Undone' not in 'Undone: Player 001'
+E         
+E         'Undone' is contained here:
+E           Undone: Player 001
+E         ? ++++++
+
+tests/test_ui_words.py:324: AssertionError
+__ test_a_feed_that_has_not_succeeded_since_the_restart_is_not_called_updated __
+
+tab = Tab(page=<Page url='http://127.0.0.1:44899/'>, cp=Cockpit(url='http://127.0.0.1:44899', proc=<Popen: returncode: None args: ['/work/.venv/bin/python', '-c', '\nimport sy...>), console=[])
+
+    def test_a_feed_that_has_not_succeeded_since_the_restart_is_not_called_updated(tab: Tab) -> None:
+        page, cp = tab.page, tab.cp
+        ctl(cp, "/__feed", ids=[f"p{n:03d}" for n in range(1, 21)])  # restored from disk
+        ctl(cp, "/__health", first_success=False)
+        state = cp.state()["sync"]
+        assert state["status"] == "starting" and state["age_s"] is None
+        settle(page, 5200)  # more than two polls: the page's own count has restarted at least twice
+    
+        c = chip(page)
+>       assert "updated" not in c["text"].lower(), c
+E       AssertionError: {'text': 'updated just now', 'cls': '', 'anim': 'none', 'color': 'rgb(154, 162, 177)'}
+E       assert 'updated' not in 'updated just now'
+E         
+E         'updated' is contained here:
+E           updated just now
+
+tests/test_ui_words.py:380: AssertionError
+_____ test_with_no_picks_the_starting_chip_does_not_claim_picks_from_disk ______
+
+tab = Tab(page=<Page url='http://127.0.0.1:44899/'>, cp=Cockpit(url='http://127.0.0.1:44899', proc=<Popen: returncode: None args: ['/work/.venv/bin/python', '-c', '\nimport sy...>), console=[])
+
+    def test_with_no_picks_the_starting_chip_does_not_claim_picks_from_disk(tab: Tab) -> None:
+        page, cp = tab.page, tab.cp
+        ctl(cp, "/__health", first_success=False)
+        settle(page)
+        c = chip(page)
+>       assert re.search(r"waiting for the feed", c["text"], re.I), c
+E       AssertionError: {'text': 'updated just now', 'cls': '', 'anim': 'none', 'color': 'rgb(154, 162, 177)'}
+E       assert None
+E        +  where None = <function search at 0x7fc9adc73240>('waiting for the feed', 'updated just now', re.IGNORECASE)
+E        +    where <function search at 0x7fc9adc73240> = re.search
+E        +    and   re.IGNORECASE = re.I
+
+tests/test_ui_words.py:392: AssertionError
+___ test_a_commissioner_pause_shows_the_silence_as_plain_text_not_the_alarm ____
+
+tab = Tab(page=<Page url='http://127.0.0.1:44899/'>, cp=Cockpit(url='http://127.0.0.1:44899', proc=<Popen: returncode: None args: ['/work/.venv/bin/python', '-c', '\nimport sy...>), console=[])
+
+    def test_a_commissioner_pause_shows_the_silence_as_plain_text_not_the_alarm(tab: Tab) -> None:
+        page, cp = tab.page, tab.cp
+        ctl(cp, "/__feed", ids=[f"p{n:03d}" for n in range(1, 21)])
+        ctl(cp, "/__health", status="paused", paused=True, silence_s=300)
+        sync = cp.state()["sync"]
+        assert sync["picks_stale"] is False and sync["picks_silent_s"] >= 300
+        settle(page)
+    
+        c = chip(page)
+>       assert "dead" not in c["cls"].split(), c
+E       AssertionError: {'text': 'NO PICKS · 5m 02s ago', 'cls': 'dead', 'anim': 'deadPulse', 'color': 'rgb(22, 11, 6)'}
+E       assert 'dead' not in ['dead']
+E        +  where ['dead'] = <built-in method split of str object at 0x7fc9ac56a310>()
+E        +    where <built-in method split of str object at 0x7fc9ac56a310> = 'dead'.split
+
+tests/test_ui_words.py:430: AssertionError
+_ test_with_no_usable_board_the_header_and_the_columns_say_so[failed-board failed] _
+
+tab = Tab(page=<Page url='http://127.0.0.1:44899/'>, cp=Cockpit(url='http://127.0.0.1:44899', proc=<Popen: returncode: None args: ['/work/.venv/bin/python', '-c', '\nimport sy...>), console=[])
+mode = 'failed', word = 'board failed'
+
+    @pytest.mark.parametrize(
+        ("mode", "word"),
+        [("failed", r"board failed"), ("building", r"board not ready|building")],
+    )
+    def test_with_no_usable_board_the_header_and_the_columns_say_so(
+        tab: Tab, mode: str, word: str
+    ) -> None:
+        page, cp = tab.page, tab.cp
+        ctl(cp, "/__feed", ids=[f"p{n:03d}" for n in range(1, 21)])  # the session holds 20 picks
+        ctl(cp, "/__board", mode=mode)
+        page.wait_for_function("() => !document.getElementById('notReady').hidden", timeout=10_000)
+        h = header(page)
+    
+>       assert h["word"] != "Slot unresolved", h
+E       AssertionError: {'word': 'Slot unresolved', 'wordHidden': False, 'sub': 'board is still usable · no countdown until your slot is known', 'roster': 'No roster yet.', ...}
+E       assert 'Slot unresolved' != 'Slot unresolved'
+
+tests/test_ui_words.py:483: AssertionError
+_ test_with_no_usable_board_the_header_and_the_columns_say_so[building-board not ready|building] _
+
+tab = Tab(page=<Page url='http://127.0.0.1:44899/'>, cp=Cockpit(url='http://127.0.0.1:44899', proc=<Popen: returncode: None args: ['/work/.venv/bin/python', '-c', '\nimport sy...>), console=[])
+mode = 'building', word = 'board not ready|building'
+
+    @pytest.mark.parametrize(
+        ("mode", "word"),
+        [("failed", r"board failed"), ("building", r"board not ready|building")],
+    )
+    def test_with_no_usable_board_the_header_and_the_columns_say_so(
+        tab: Tab, mode: str, word: str
+    ) -> None:
+        page, cp = tab.page, tab.cp
+        ctl(cp, "/__feed", ids=[f"p{n:03d}" for n in range(1, 21)])  # the session holds 20 picks
+        ctl(cp, "/__board", mode=mode)
+        page.wait_for_function("() => !document.getElementById('notReady').hidden", timeout=10_000)
+        h = header(page)
+    
+>       assert h["word"] != "Slot unresolved", h
+E       AssertionError: {'word': 'Slot unresolved', 'wordHidden': False, 'sub': 'board is still usable · no countdown until your slot is known', 'roster': 'No roster yet.', ...}
+E       assert 'Slot unresolved' != 'Slot unresolved'
+
+tests/test_ui_words.py:483: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_ui_words.py::test_a_mark_of_a_player_the_feed_already_had_says_so_and_plants_no_undo
+FAILED tests/test_ui_words.py::test_a_mark_after_the_draft_filled_up_says_the_draft_is_full
+FAILED tests/test_ui_words.py::test_an_undo_of_a_pick_the_feed_took_over_says_he_was_picked_in_the_room
+FAILED tests/test_ui_words.py::test_an_undo_already_done_elsewhere_says_he_is_already_back_and_offers_the_servers
+FAILED tests/test_ui_words.py::test_a_feed_that_has_not_succeeded_since_the_restart_is_not_called_updated
+FAILED tests/test_ui_words.py::test_with_no_picks_the_starting_chip_does_not_claim_picks_from_disk
+FAILED tests/test_ui_words.py::test_a_commissioner_pause_shows_the_silence_as_plain_text_not_the_alarm
+FAILED tests/test_ui_words.py::test_with_no_usable_board_the_header_and_the_columns_say_so[failed-board failed]
+FAILED tests/test_ui_words.py::test_with_no_usable_board_the_header_and_the_columns_say_so[building-board not ready|building]
+PASSED tests/test_ui_words.py::test_a_real_mark_and_a_real_undo_are_worded_as_before
+PASSED tests/test_ui_words.py::test_an_answer_without_action_is_treated_as_before
+PASSED tests/test_ui_words.py::test_after_the_first_success_the_chip_is_as_before
+PASSED tests/test_ui_words.py::test_a_first_poll_that_fails_is_as_before
+PASSED tests/test_ui_words.py::test_a_silent_feed_in_a_running_draft_is_still_the_alarm
+PASSED tests/test_ui_words.py::test_a_draft_that_really_has_no_picks_still_reads_no_picks_yet
+PASSED tests/test_ui_words.py::test_the_calms_are_back_when_the_board_is_back
+9 failed, 7 passed in 37.89s
