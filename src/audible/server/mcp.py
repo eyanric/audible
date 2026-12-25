@@ -44,7 +44,7 @@ from ..draft.urgency import (
     survives_by,
     the_call,
 )
-from .state import RUNS_RULE, build_state, served_byes
+from .state import RUNS_RULE, STALE_AFTER_DAYS, build_state, served_byes
 from .state import _player as _state_player
 
 # Responses are read on a 60-second clock, so they are capped hard. A dump of 60 players is
@@ -132,19 +132,43 @@ def _team_codes(typed: str) -> frozenset[str]:
     return frozenset(found)
 
 
+def _typed_is_a_code(typed: str) -> bool:
+    """True when the typed phrase is a team CODE (`TB`, `DEN`, `JAC`), not a city or nickname.
+
+    A code is two or three letters, and as a string it turns up inside a great many names
+    once the spaces are gone (`Amon-Ra St. Brown` holds `tb`, `Thomas Fidone` holds `sf`), so
+    it gets a narrower partial match than a word like `Washington`.
+    """
+    phrase = _fold(_DEF_WORDS.sub(" ", typed))
+    if not phrase:
+        return False
+    return phrase in {code.lower() for code, _, _ in _TEAMS} | {
+        _fold(word) for word, _ in _TEAM_EXTRA if word.isupper()
+    }
+
+
+def _code_in_name(q: str, name: str) -> bool:
+    """A typed code fits a name when it begins the name (`Den` -> Denzel Ward) or is a whole
+    word of it -- never when it only appears across the end of one word and the start of the
+    next."""
+    return name.startswith(q) or f" {q} " in f" {name} "
+
+
 def _match_names(typed: str, rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """Rows (dicts with `name`, `position`, `team`) that a typed name fits.
 
     An exact full-name match comes before a partial one; within each, the order given (board
     order). A defence is found by city, nickname or code. The comparison runs on the folded
     names, and a second time with every space removed so `Cee Dee Lamb` finds `CeeDee Lamb`.
-    A blank (or punctuation-only) `typed` fits nobody.
+    A blank (or punctuation-only) `typed` fits nobody. A typed team code is a partial hit only
+    where it begins a name or is a whole word of it (`_code_in_name`), not across two words.
     """
     q = _stem(typed)
     if not q:
         return []
     q_tight = q.replace(" ", "")
     codes = _team_codes(typed)
+    is_code = _typed_is_a_code(typed)
     exact: list[dict[str, Any]] = []
     partial: list[dict[str, Any]] = []
     for row in rows:
@@ -157,7 +181,7 @@ def _match_names(typed: str, rows: Iterable[dict[str, Any]]) -> list[dict[str, A
         tight = name.replace(" ", "")
         if q == name or q_tight == tight:
             exact.append(row)
-        elif q in name or q_tight in tight:
+        elif _code_in_name(q, name) if is_code else (q in name or q_tight in tight):
             partial.append(row)
     return exact + partial
 
@@ -224,6 +248,34 @@ def _board_hint(service: CockpitService, text: str) -> str:
     return f" That looks like a name, and the tool takes the id: {ids}."
 
 
+def _board_players_named(service: CockpitService, text: str) -> list[Any]:
+    """Board players whose name IS `text`: equal after `_stem`, or a team defence the text names
+    by city, nickname or code. A partial hit is not a player of that name."""
+    board = service.board
+    stem = _stem(text)
+    if board is None or not stem:
+        return []
+    codes = _team_codes(text)
+    return [
+        e for e in board.entries
+        if _stem(e.name) == stem
+        or (e.position == "DEF"
+            and (str(e.team or e.name).upper() in codes or str(e.name).upper() in codes))
+    ]
+
+
+def _off_board_refusal(service: CockpitService, text: str) -> str | None:
+    """Why `text` may not be recorded as an off-board pick: it is the name of a player who IS
+    on the board. Recording it moves the clock and leaves him first in every ranking."""
+    named = _board_players_named(service, text)
+    if not named:
+        return None
+    ids = "; ".join(f"{e.name} ({e.position}, {e.team}) is id {e.player_id}" for e in named[:3])
+    return (f"{text!r} is the name of a player on the board, so nothing was recorded: {ids}. "
+            "Mark him by that id. To record a different, off-board player of the same name, "
+            "add his team or position to the text (for example 'Josh Allen QB').")
+
+
 def unknown_id_message(service: CockpitService, text: str) -> str | None:
     """None when `text` may be marked taken; otherwise why it may not.
 
@@ -287,27 +339,81 @@ def _position_help(config: Any) -> str:
 
 
 def _sync(state: dict[str, Any]) -> dict[str, Any]:
-    """The staleness block every board-returning tool must carry."""
+    """The staleness block every board-returning tool must carry.
+
+    It carries what the page's own `sync`, `data` and `usage_degraded` say, taken from the
+    same `build_state` the tool read, so the tool and `GET /api/state` agree at that moment:
+    the poll's age and status; the second clock (`picks_stale`, `picks_silent_s`: the feed
+    answers and delivers no pick); the age of the board's inputs (`stale`, `oldest_days`,
+    `oldest_input`); and `usage_degraded` (null with no board built -- unknown, not "none").
+    Each of them that is bad adds a sentence to `warning`; none replaces another.
+    """
     sync = state.get("sync") or {}
+    data = state.get("data") or {}
     age = sync.get("age_s")
+    usage_degraded = state.get("usage_degraded")
+    warnings: list[str] = []
+    if sync.get("status") != "live":
+        # A null age is NOT "0s old" and must not render as "Data is Nones old": null means
+        # the sync has never succeeded since this process started, which is a strictly worse
+        # state than stale data and has to read that way. A malformed alarm is a broken alarm.
+        warnings.append(
+            f"Data is {age:.0f}s old ({sync.get('status')}). "
+            "Treat availability as unconfirmed and check the draft room before acting."
+            if isinstance(age, int | float)
+            else f"NEVER SYNCED ({sync.get('status')}) -- no successful update since "
+                 "start. Nothing here reflects the live draft room; enter picks by hand."
+        )
+    if sync.get("picks_stale") is True:
+        # Also true before the first pick: the clock starts when the draft is first seen
+        # running, so the words say "no pick", not "no further pick".
+        silent = sync.get("picks_silent_s")
+        warnings.append(
+            f"No pick has arrived for {silent:.0f}s while the draft is running, although the "
+            "feed still answers. A pick made in the room may be missing here; check the "
+            "draft room before acting."
+            if isinstance(silent, int | float)
+            else "No pick has arrived for a long while although the draft is running. "
+                 "A pick made in the room may be missing here; check the draft room."
+        )
+    if data.get("stale") is True:
+        days = data.get("oldest_days")
+        warnings.append(
+            f"The board was built from inputs up to {days} days old (oldest: "
+            f"{data.get('oldest_input')}; older than {STALE_AFTER_DAYS:g} days is called "
+            "stale). Projections and usage may be out of date."
+        )
+    if usage_degraded:
+        warnings.append(
+            f"Usage context is degraded ({', '.join(usage_degraded)} did not load), so the "
+            "target, air-yards, route, snap and depth fields are empty for every player, "
+            "not just one."
+        )
     return {
         "age_seconds": age,
         "status": sync.get("status"),
         "last_success": sync.get("last_success"),
-        # A null age is NOT "0s old" and must not render as "Data is Nones old": null means
-        # the sync has never succeeded since this process started, which is a strictly worse
-        # state than stale data and has to read that way. A malformed alarm is a broken alarm.
-        "warning": (
-            None if sync.get("status") == "live"
-            else (
-                f"Data is {age:.0f}s old ({sync.get('status')}). "
-                "Treat availability as unconfirmed and check the draft room before acting."
-                if isinstance(age, int | float)
-                else f"NEVER SYNCED ({sync.get('status')}) -- no successful update since "
-                     "start. Nothing here reflects the live draft room; enter picks by hand."
-            )
-        ),
+        "picks_stale": sync.get("picks_stale"),
+        "picks_silent_s": sync.get("picks_silent_s"),
+        "stale": data.get("stale"),
+        "oldest_days": data.get("oldest_days"),
+        "oldest_input": data.get("oldest_input"),
+        "usage_degraded": usage_degraded,
+        "warning": " ".join(warnings) if warnings else None,
     }
+
+
+_SEAT_UNKNOWN = (
+    "My seat is not known (unresolved), so nothing can be said about my roster: which "
+    "players are mine, which slots are mine to fill, and how many picks I still hold are all "
+    "unknown. The starting slots listed are the lineup's shape, not my empty slots."
+)
+
+
+def _seat(s: Mapping[str, Any]) -> dict[str, Any]:
+    """Whether my seat is known, and the words that say what that means when it is not."""
+    known = (s.get("clock") or {}).get("my_slot") is not None
+    return {"seat_resolved": known, "seat_note": None if known else _SEAT_UNKNOWN}
 
 
 def _not_ready(state: dict[str, Any]) -> dict[str, Any]:
@@ -360,7 +466,12 @@ def _slim(
     this surface mid-draft had ranks but no magnitudes, so it could not tell a one-point
     gap from a forty-point one and reasoned from general football knowledge instead --
     while the board's own numbers sat right there, invisible to it. Ranks say what order;
-    only points and value say by how much.
+    only points and VORP say by how much.
+
+    TWO NUMBERS, TWO UNITS. `vorp` is points over replacement, and it is what the order uses
+    (`max(0, vorp) x marginal_start_factor - bye_conflict_penalty` is `effective_score`).
+    `value` is PLACES: the market's rank minus our VORP rank, a gap and not a size. They sat
+    side by side with only `value` published, and a model multiplied the wrong one.
 
     `survives_by` is `adp - next_pick`, computed here and shown as the subtraction that
     produced it. It deliberately does NOT go through `live.survival()`, which returns 1.0
@@ -387,6 +498,8 @@ def _slim(
             if player.get("adp_known") and next_pick is not None else None
         ),
         "priced_by_market": player.get("adp_known", True),
+        # With the seat unresolved this is the LINEUP's shape (a slot of the league that nothing
+        # has filled), not a claim about my roster: nobody is known to be mine.
         "fills_a_need": player["fills_need"],
         "grab_now": player["grab_now"],
         "opportunity_disagrees": player["deviation"],
@@ -403,6 +516,7 @@ def _slim(
         "bye_week": player.get("bye_week"),
         # -- the magnitudes, and the availability arithmetic ------------------------------
         "points": player.get("points"),
+        "vorp": player.get("vorp"),
         "value": player.get("value"),
         "adp": adp,
         # ESPN's own displayed rank -- the list the other nine people are staring at. None
@@ -437,6 +551,33 @@ _ORDER_BASIS = (
 )
 
 
+def _basis(
+    *, forced: bool, seat_known: bool, candidates: list[dict[str, Any]], unfilled: list[str]
+) -> str:
+    """What `recommend` says about how need entered its pool, from what it actually did."""
+    if not seat_known:
+        return (
+            "my seat is not known, so how many picks I hold, and which slots are still empty "
+            "for me, are unknown and roster need neither filters nor reorders; " + _ORDER_BASIS
+        )
+    if not forced:
+        return (
+            "there are still more picks than empty slots, so roster need neither filters "
+            "nor reorders; " + _ORDER_BASIS
+        )
+    if not any(p["fills_need"] for p in candidates):
+        # `candidate_pool` falls back to every row when none fills a need.
+        return (
+            "every remaining pick is committed to an unfilled starting slot "
+            f"({', '.join(unfilled)}), but no candidate fills any of them, so all candidates "
+            "were considered; " + _ORDER_BASIS
+        )
+    return (
+        "every remaining pick is committed to an unfilled starting slot, so only "
+        "players who fill one are considered; " + _ORDER_BASIS
+    )
+
+
 def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> FastMCP:
     """The MCP server, bound to an already-warmed service."""
     auth = (
@@ -459,7 +600,9 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
     def draft_status() -> dict[str, Any]:
         """Where the draft stands right now: whose pick it is, how many picks until mine, and
         how fresh the data is. Call this first in any conversation about the live draft, and
-        again whenever more than a few picks may have passed."""
+        again whenever more than a few picks may have passed. With my seat unresolved
+        (`seat_resolved` false) `unfilled_starting_slots` is the lineup's shape, not my empty
+        slots."""
         s = state()
         if not s.get("board_ready"):
             return _not_ready(s)
@@ -483,7 +626,9 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
             # The page's `draft.started` follows the platform status, which stays `pre_draft`
             # for a league mirrored by hand. Any pick, synced or by hand, means it started.
             "draft_started": s["draft"]["started"] or bool(s["recent_picks"]),
+            # With the seat unresolved: the lineup's shape, not my empty slots (`seat_note`).
             "unfilled_starting_slots": roster["unfilled"],
+            **_seat(s),
             "sync": _sync(s),
         }
 
@@ -499,7 +644,10 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         """The raw value board: the best players left, in league-value order, IGNORING what my
         roster needs. Use this to answer "who is the best player available" or to look at a
         position in isolation. For "who should I actually take", use `recommend` instead --
-        this tool will happily put a fourth running back at the top."""
+        this tool will happily put a fourth running back at the top.
+        Each row's `value` is PLACES, not points: the market's rank minus ours, how far ahead
+        of the market we rate him. `vorp` is points over replacement and is what the order
+        uses."""
         s = state()
         if not s.get("board_ready"):
             return _not_ready(s)
@@ -537,7 +685,13 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         """What to actually draft at my next pick, weighing league value against my unfilled
         starting slots and against how likely each player is to survive until I pick again.
         This is the roster-aware answer and the one to use on the clock. Each row carries a
-        deterministic reason; the ranking is computed in Python, not inferred here."""
+        deterministic reason; the ranking is computed in Python, not inferred here.
+        Each row's `value` is PLACES, not points: the market's rank minus ours, how far ahead
+        of the market we rate him. `vorp` is points over replacement and is what the order
+        uses.
+        `fills_a_need` says the player fills a starting slot nobody of mine has filled; while
+        my seat is unresolved (`seat_resolved` false) nothing is known to be mine and it is
+        only the lineup's shape, and `reason` makes no claim about my roster."""
         s = state()
         if not s.get("board_ready"):
             return _not_ready(s)
@@ -559,6 +713,8 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         pool = s["best_available"]
         slack = clock["slack_picks"]
         forced = slack is not None and slack <= 0
+        seat = _seat(s)
+        known = seat["seat_resolved"]
         # Forced: only need-fillers can be considered. Otherwise rank the whole board.
         candidates = candidate_pool(pool, slack)
         # SORT, THEN TRUNCATE. This used to slice `candidates[: limit * 3]` FIRST and sort
@@ -590,8 +746,14 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         for p in ranked:
             row = _slim(p, **_horizon(s))
             bits = [f"VORP #{p['vorp_rank']} (consensus #{p['consensus_rank']})"]
-            bits.append("fills an unfilled starting slot" if p["fills_need"]
-                        else "bench depth -- fills no starting slot")
+            if known:
+                bits.append("fills an unfilled starting slot" if p["fills_need"]
+                            else "bench depth -- fills no starting slot")
+            else:
+                # Nothing is known to be mine, so this says what the LINEUP has, and no more.
+                bits.append("fits a starting slot of the lineup" if p["fills_need"]
+                            else "fits no starting slot of the lineup")
+                bits.append("my seat is not known, so nothing is said about my roster")
             # survival_pct is None for a player the market does not price, and formatting
             # that straight produced "None% to last the 5 rival picks" -- a number-shaped
             # non-number, in the one field the model is told to read as the reason.
@@ -607,18 +769,18 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
             if p["deviation"]:
                 bits.append("our opportunity model disagrees sharply with consensus here")
             # The two things that move a row off plain VORP order, with their numbers; see
-            # `ordering.effective_score` (value x factor - penalty).
+            # `ordering.effective_score` (VORP x factor - penalty).
             penalty = row["bye_conflict_penalty"]
             if isinstance(penalty, int | float) and penalty > 0:
                 week = p.get("bye_week")
                 bits.append(
                     f"bye collision{f' (week {week})' if week else ''} with my roster costs "
-                    f"{penalty:.2f} points off his value"
+                    f"{penalty:.2f} points off his VORP"
                 )
             factor = row["marginal_start_factor"]
             if isinstance(factor, int | float) and factor < 1.0:
                 bits.append(
-                    f"depth discount: counts {factor:.2f} of his value because I already "
+                    f"depth discount: counts {factor:.2f} of his VORP because I already "
                     f"hold more {p['position']} than I can start"
                 )
             if row["effective_score"] is not None and (
@@ -670,6 +832,7 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
                 # still be drafting.
                 "draft_complete": clock["complete"],
                 "basis": NO_PICK_LEFT,
+                **seat,
                 "sync": _sync(s),
             }
 
@@ -683,13 +846,10 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
             "rival_picks_before_my_next": rivals,
             "my_picks_remaining": clock["my_picks_remaining"],
             "slack_picks": slack,
-            "basis": (
-                "every remaining pick is committed to an unfilled starting slot, so only "
-                "players who fill one are considered; " + _ORDER_BASIS
-                if forced else
-                "there are still more picks than empty slots, so roster need neither filters "
-                "nor reorders; " + _ORDER_BASIS
+            "basis": _basis(
+                forced=forced, seat_known=known, candidates=candidates, unfilled=unfilled
             ),
+            **seat,
             "sync": _sync(s),
         }
 
@@ -699,7 +859,10 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         Jr. or III, accents, periods and spacing do not matter; a defence by city, nickname or
         code): all three ranks, survival, flags, and whether he is still available. Players
         already drafted that fit the name come back in `already_drafted` with their pick
-        number, also when an available player of the same name fits."""
+        number, also when an available player of the same name fits.
+        Each row's `value` is PLACES, not points: the market's rank minus ours, how far ahead
+        of the market we rate him. `vorp` is points over replacement and is what the order
+        uses."""
         s = state()
         if not s.get("board_ready"):
             return _not_ready(s)
@@ -755,7 +918,10 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         """Put 2-5 available players side by side on the same axes, so the tradeoff between
         them is explicit rather than inferred from separate lookups. A name that fits several
         players takes the first and says which others fit (`chosen_among`); a player named
-        twice comes back once; one already drafted is listed under `drafted`."""
+        twice comes back once; one already drafted is listed under `drafted`.
+        Each row's `value` is PLACES, not points: the market's rank minus ours, how far ahead
+        of the market we rate him. `vorp` is points over replacement and is what the order
+        uses."""
         s = state()
         if not s.get("board_ready"):
             return _not_ready(s)
@@ -813,7 +979,9 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
     # -- context ----------------------------------------------------------------
     @mcp.tool
     def my_roster() -> dict[str, Any]:
-        """My team so far: every starting slot, who fills it, and what is still open."""
+        """My team so far: every starting slot, who fills it, and what is still open. While my
+        seat is unresolved (`seat_resolved` false) nothing can be said about my roster: the
+        slots are then the lineup's shape, and `unfilled` is every slot, not my empty ones."""
         s = state()
         if not s.get("board_ready"):
             return _not_ready(s)
@@ -822,6 +990,7 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
             "slots": r["slots"],
             "unfilled": r["unfilled"],
             "starters_complete": r["starters_complete"],
+            **_seat(s),
             "sync": _sync(s),
         }
 
@@ -849,6 +1018,14 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         }
 
     # -- local availability override --------------------------------------------
+    no_board_note = (
+        "No board is built, so the id was not checked against any board; it is recorded "
+        "or reversed as typed, and it may not be a player."
+    )
+
+    def _no_board(extra: dict[str, Any]) -> dict[str, Any]:
+        return {"board_ready": False, **extra} if service.board is None else extra
+
     @mcp.tool
     def mark_taken(player_id: str, off_board: bool = False) -> dict[str, Any]:
         """Mark a player unavailable in MY LOCAL board only -- nothing is ever written to
@@ -857,11 +1034,19 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         from any board tool, not a name; an id that is not on the board is refused and
         nothing is recorded. Set `off_board` ONLY when the room drafted a player who is not
         on the board at all (a name no board tool returns): the text given is then recorded
-        as that pick so the clock still moves."""
+        as that pick so the clock still moves. A text that is the name of a player on the
+        board (or of a team defence) is refused even then, with his id; to record an
+        off-board player of the same name, add his team or position to the text. With no
+        board built nothing can be checked: the id is recorded as typed and the answer says
+        `board_ready: false`."""
         text = player_id.strip()
         refusal = None if off_board and text else unknown_id_message(service, text)
         if off_board and not text:
             refusal = "an empty id is not a player, so nothing was recorded."
+        elif off_board and text and text not in {
+            e.player_id for e in (service.board.entries if service.board else [])
+        }:
+            refusal = _off_board_refusal(service, text)
         on_board = (
             service.board is not None
             and text in {e.player_id for e in service.board.entries}
@@ -875,22 +1060,40 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
                     else "marked unavailable locally")
         else:
             note = _unchanged_note(service, text)
+        if service.board is None:
+            note = f"{note.rstrip('.')}. {no_board_note}"
         s = state()
         return {
             "player_id": text,
             "changed": changed,
             "note": note,
             "manual_picks_entered": len(service.session.manual_picks),
+            **_no_board({}),
             "sync": _sync(s),
         }
 
     @mcp.tool
     def undo_taken(player_id: str | None = None) -> dict[str, Any]:
-        """Reverse a `mark_taken`. With no id, reverses the most recent one."""
+        """Reverse a `mark_taken`. With no id, reverses the most recent one. Hand marks are
+        numbered one after another, so undoing an EARLIER mark moves every later one up a
+        pick, and with it to another seat: the note then names the player undone and each
+        player who moved, with his new pick and seat."""
+        marks = [p.player_id for p in service.session.manual_picks]
         undone = service.undo_taken(player_id)
         s = state()
+        names = {e.player_id: e.name for e in service.board.entries} if service.board else {}
         if undone is not None:
-            note = f"{undone} is available again"
+            note = f"{names.get(undone, undone)} is available again"
+            later = marks[marks.index(undone) + 1:] if undone in marks else []
+            now = {p.player_id: p for p in service.session.manual_picks}
+            moved = [
+                f"{names.get(i, i)} is now pick {now[i].pick_no} (seat {now[i].draft_slot}"
+                f"{', mine' if now[i].draft_slot == service.session.slot else ''})"
+                for i in later if i in now
+            ]
+            if moved:
+                note += (". Hand marks after it moved up to fill the gap, and each now "
+                         "stands for another pick and seat: " + "; ".join(moved) + ".")
         elif player_id is None:
             note = "nothing to undo"
         else:
@@ -898,10 +1101,13 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
             note = (f"{player_id!r} was not marked by hand, so there is nothing to undo."
                     + (f" Marked by hand: {', '.join(marked)}." if marked else
                        " Nothing is marked by hand."))
+        if service.board is None:
+            note = f"{note.rstrip('.')}. {no_board_note}"
         return {
             "undone": undone,
             "note": note,
             "manual_picks_entered": len(service.session.manual_picks),
+            **_no_board({}),
             "sync": _sync(s),
         }
 
