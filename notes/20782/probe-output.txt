@@ -1,0 +1,18 @@
+ESPN gap column unavailable (ESPN credentials missing for [espn_green_hope] (league 73131979): set ESPN_SWID_ESPN2 (keep the curly braces) and ESPN_S2_ESPN2 in .env. These leagues are private; both cookies are required.); it will not be shown
+backs: 14 clock: {'slack_picks': 6, 'survival_horizon': 96} picks_until_me 0 opp 14
+recommend order: [('rb_top1', None), ('rb_top2', None), ('rb_top3', None), ('rb_top4', None), ('rb_top5', None), ('rb_top6', None), ('rb_top7', None), ('rb_top8', None)]
+recommend the_call: rb_top1 | page the_call: rb_top1
+why_not: board #21 against #20, and scores 59 against 59 once the weeks he would actually start, and his bye, are priced in
+rb_top1 {'grab_now': True, 'effective_score': 59.351, 'vorp': 380.0, 'vorp_rank': 20, 'survival_pct': None, 'fills_need': False, 'marginal_start_factor': 0.1562, 'bye_conflict_penalty': 0.0, 'adp': 20.0}
+wr_open {'grab_now': False, 'effective_score': 360.0, 'vorp': 360.0, 'vorp_rank': 40, 'survival_pct': None, 'fills_need': False, 'marginal_start_factor': 1.0, 'bye_conflict_penalty': 0.0, 'adp': 40.0}
+any grab_now: ['rb_top1', 'rb_top2', 'rb_top3', 'rb_top4', 'rb_top5', 'rb_top6', 'rb_top7', 'rb_top8', 'rb_top9', 'rb_top10', 'rb_top11', 'rb_top12', 'rb_top13', 'rb_top14']
+top by rank: ['rb_top1', 'rb_top2', 'rb_top3', 'rb_top4', 'rb_top5', 'rb_top6', 'rb_top7', 'rb_top8', 'rb_top9', 'rb_top10', 'rb_top11', 'rb_top12', 'rb_top13', 'rb_top14']
+ESPN gap column unavailable (ESPN credentials missing for [espn_green_hope] (league 73131979): set ESPN_SWID_ESPN2 (keep the curly braces) and ESPN_S2_ESPN2 in .env. These leagues are private; both cookies are required.); it will not be shown
+backs: 13 clock: {'slack_picks': 6, 'survival_horizon': 96} picks_until_me 0 opp 14
+recommend order: [('wr_open', None), ('rb_top1', None), ('rb_top2', None), ('rb_top3', None), ('rb_top4', None), ('rb_top5', None), ('rb_top6', None), ('rb_top7', None)]
+recommend the_call: wr_open | page the_call: wr_open
+why_not: board #20 against #40, and scores 59 against 360 once the weeks he would actually start, and his bye, are priced in
+rb_top1 {'grab_now': True, 'effective_score': 59.351, 'vorp': 380.0, 'vorp_rank': 20, 'survival_pct': None, 'fills_need': False, 'marginal_start_factor': 0.1562, 'bye_conflict_penalty': 0.0, 'adp': 20.0}
+wr_open {'grab_now': True, 'effective_score': 360.0, 'vorp': 360.0, 'vorp_rank': 40, 'survival_pct': None, 'fills_need': False, 'marginal_start_factor': 1.0, 'bye_conflict_penalty': 0.0, 'adp': 40.0}
+any grab_now: ['rb_top1', 'rb_top2', 'rb_top3', 'rb_top4', 'rb_top5', 'rb_top6', 'rb_top7', 'rb_top8', 'rb_top9', 'rb_top10', 'rb_top11', 'rb_top12', 'rb_top13', 'wr_open']
+top by rank: ['rb_top1', 'rb_top2', 'rb_top3', 'rb_top4', 'rb_top5', 'rb_top6', 'rb_top7', 'rb_top8', 'rb_top9', 'rb_top10', 'rb_top11', 'rb_top12', 'rb_top13', 'wr_open']

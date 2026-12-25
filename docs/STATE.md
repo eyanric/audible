@@ -363,6 +363,16 @@ Nothing here is urgent: all four 2026 drafts are over.
 11. **Haven items** (the section above): not checked since 2026-09-06.
 12. **`tests/test_ui_desktop.py::test_best_available_does_not_move_when_the_grab_list_empties`** was an
     intermittent Playwright layout-timing flake on 2026-09-06; it did not fail in the 2026-12-09 run.
-13. **Two `sim/test_g_call.py` gates are red on 0.4.1** (`test_the_call_looks_past_a_slice_full_of_one_surplus_position`,
-    `test_the_call_still_agrees_with_recommend_when_the_answer_is_deep`, run 2026-12-15 with `-m slow`; see
-    `sim/README.md`). They predate 0.3.0's value-first Call; whether the gates or the engine change is undecided.
+13. **Two `sim/test_g_call.py` gates were red on 0.3.0 to 0.4.1; settled 2026-12-25: the gates were stale, the engine is right.**
+    `test_the_call_looks_past_a_slice_full_of_one_surplus_position` and
+    `test_the_call_still_agrees_with_recommend_when_the_answer_is_deep` expected The Call to name
+    `wr_open` on `_slice_case`. Evidence (real `recommend` tool, main 110faa6): `recommend`'s first row, the
+    MCP `the_call` and the page's The Call all name `rb_top1`. `rb_top1`: grab_now True, effective_score 59.351,
+    vorp 380.0, vorp_rank 20, marginal_start_factor 0.1562, fills_need False. `wr_open`: grab_now False,
+    effective_score 360.0, vorp 360.0, vorp_rank 40, factor 1.0, fills_need False. All 14 backs are `grab_now`; the
+    receiver is the 15th by ADP against 14 rival picks, so he is not. `recommendation_order` puts `grab_now` first,
+    then `effective_score` (docstring; pinned by `tests/test_the_call_value_first.py::test_a_player_about_to_go_leads_as_in_recommend`),
+    so a back correctly leads. The gates predate that rule. They now run a 13-back board (receiver `grab_now` too,
+    board rank 40, outside the top 12) where both surfaces name him, and assert all three surfaces agree on both
+    boards. Failure injections, reverted: capping by raw board rank before ordering fails both gates; sorting The Call
+    by `effective_score` alone fails the agreement gate. Nothing under `src/` changed.
