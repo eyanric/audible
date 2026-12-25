@@ -157,8 +157,9 @@ def role_factor(
     ``no earlier read of <add>``, ``projection moved since the news``. Never more than one
     factor per add.
 
-    Limitation: ``depth_chart_slots_frame`` gives each player's own latest row, not one
-    snapshot, so a player who was cut or traded can keep an old team or rank in ``ahead``.
+    Limitation: ``depth_chart_slots_frame`` gives each player's own latest row (his fantasy-
+    position row first, so a returner keeps his WR or RB slot), not one snapshot, so a player
+    who was cut or traded can keep an old team or rank in ``ahead``.
     ``waiver_inputs.gather`` drops every player whose ESPN ``proTeamId`` is not the add's, so
     that case no longer reaches here; what is left is a stale RANK on the right team, and the
     factor can still miss, which is why it is small (a guess) and logged.
@@ -244,6 +245,8 @@ def _int_rank(value: object) -> int | None:
 
 def load_depth_rows(season: int, *, fresh: bool) -> list[DepthRow]:
     """Each player's latest nflverse depth-chart slot, as plain DepthRow (pitch v3 section 1).
+    Where a player is listed at several positions the fantasy-position row is the one kept
+    (a returner is WR3, not PR1), then the lower rank.
 
     ``fresh`` forces a network read through ``nflverse.refreshing()``; otherwise the on-disk
     cache is used, which has no expiry. A row with a null or non-integer pos_rank is skipped.

@@ -320,20 +320,33 @@ def route_participation_frame(season: int) -> Any:
     )
 
 
+# Return lists are ranked separately (KR, PR), so a returner's PR 1 must not hide his WR 3.
+_FANTASY_POSITIONS = ("QB", "RB", "WR", "TE", "FB", "K", "PK")
+
+
 def depth_chart_slots_frame(season: int) -> Any:
-    """One row per player: his most recent depth-chart slot and rank for the season."""
+    """One row per player: his most recent depth-chart slot and rank for the season.
+
+    The newest snapshot decides; inside it a fantasy-position row (``_FANTASY_POSITIONS``)
+    beats any other row, then the lower rank. A player with no fantasy-position row in his
+    newest snapshot keeps his best-ranked row there, whatever its position.
+    """
     nfl = _require_nflreadpy()
 
     def build() -> Any:
         import polars as pl
 
         dc = nfl.load_depth_charts([season]).filter(pl.col("gsis_id").is_not_null())
-        # `dt` is the snapshot timestamp; the LAST one is the current chart. Ties inside a
-        # timestamp are broken by the better (lower) rank, so a player listed twice in a
-        # week reads as his best listed slot rather than an arbitrary one.
+        # `dt` is the snapshot timestamp; the LAST one is the current chart. Inside it a row at
+        # a fantasy position comes first (a receiver listed as PR 1 and WR 3 reads WR 3), then
+        # the better (lower) rank, so a player listed twice reads as his best listed slot
+        # rather than an arbitrary one.
         return (
-            dc.sort(["dt", "pos_rank"], descending=[True, False])
-            .unique(subset=["gsis_id"], keep="first")
+            dc.with_columns(
+                pl.col("pos_abb").is_in(_FANTASY_POSITIONS).not_().alias("_not_fantasy")
+            )
+            .sort(["dt", "_not_fantasy", "pos_rank"], descending=[True, False, False])
+            .unique(subset=["gsis_id"], keep="first", maintain_order=True)
             .select(["gsis_id", "team", "pos_abb", "pos_name", "pos_slot", "pos_rank"])
         )
 

@@ -1,0 +1,2 @@
+FAILED tests/test_depth_chart_slots.py::test_a_tie_between_rb_and_kr_keeps_rb_whichever_row_comes_first[kr_first]
+1 failed, 9 passed in 0.34s

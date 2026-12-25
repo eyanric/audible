@@ -1,0 +1,2 @@
+FAILED tests/test_depth_chart_slots.py::test_the_newest_snapshot_still_comes_first_even_with_only_a_return_row
+1 failed, 9 passed in 0.34s
