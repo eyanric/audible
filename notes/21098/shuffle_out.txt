@@ -1,0 +1,6 @@
+35 tests
+seed 1 exit 0 ['35 passed, 1 warning in 2.48s'] first: test_only_an_executed_add_makes_a_team_active
+seed 2 exit 0 ['35 passed, 1 warning in 2.18s'] first: test_outcomes_are_read_from_the_claims_week
+seed 3 exit 0 ['35 passed, 1 warning in 1.81s'] first: test_the_read_back_after_filing_reads_the_claims_week
+seed 4 exit 0 ['35 passed, 1 warning in 1.78s'] first: test_only_an_executed_add_makes_a_team_active
+seed 5 exit 0 ['35 passed, 1 warning in 1.63s'] first: test_a_starter_whose_pro_team_is_not_in_the_schedule_is_benched

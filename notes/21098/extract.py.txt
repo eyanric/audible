@@ -1,0 +1,20 @@
+"""Pull the 34 gap tests and their breaks out of the review (no hand copying)."""
+import json, re, sys
+from pathlib import Path
+
+doc = Path(sys.argv[1]).read_text(encoding="utf-8")
+head = re.compile(r"^### (F-\d\d)\. (.*?) — (.*)$", re.M)
+parts = list(head.finditer(doc))
+out = {}
+for i, m in enumerate(parts):
+    end = parts[i + 1].start() if i + 1 < len(parts) else doc.index("\n## Breaks that change nothing")
+    body = doc[m.end():end]
+    brk = re.search(r"\*\*Break (G\d-\d\d)\*\* — `([^`:]+):(\d+)`", body)
+    diff = re.search(r"```diff\n(.*?)```", body, re.S).group(1)
+    test = re.search(r"\*\*Test\*\*[^\n]*\n\n```python\n(.*?)```", body, re.S).group(1)
+    out[m.group(1)] = dict(title=m.group(2), sev=m.group(3), brk=brk.group(1), file=brk.group(2),
+                           line=int(brk.group(3)), diff=diff, test=test)
+Path(sys.argv[2]).write_text(json.dumps(out, indent=1))
+print(len(out), "gaps")
+for k, v in out.items():
+    print(k, v["brk"], v["file"], len(v["diff"].splitlines()), re.findall(r"^def (\w+)", v["test"], re.M))

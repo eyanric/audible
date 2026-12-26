@@ -1,0 +1,56 @@
+"""Assemble tests/autopilot/test_gaps_{claims,advice}.py from the extracted tests."""
+import json, re
+from pathlib import Path
+
+G = json.loads(Path("/tmp/gaps/gaps.json").read_text())
+CLAIMS_SRC = {"waiver_service.py", "waiver_run.py", "waivers.py", "waiver_card.py", "cli.py"}
+ID_RE = {k: v for k, v in G.items()}
+
+def ids_comment(k):
+    extra = {"F-22": ", G2-33", "F-27": ", G5-34, G5-35"}.get(k, "")
+    return f"# {k}, {G[k]['brk']}{extra}"
+
+seen_helpers = set()
+def convert(k):
+    t = G[k]["test"]
+    # helper defs printed twice are kept once
+    blocks = re.split(r"\n(?=def |@pytest)", t.strip("\n"))
+    out = []
+    for b in blocks:
+        m = re.match(r"def (\w+)", b)
+        name = m.group(1) if m else None
+        if name and not name.startswith("test_"):
+            if name in seen_helpers:
+                continue
+            seen_helpers.add(name)
+            out.append(b.rstrip() + "\n")
+        else:
+            b = b.replace("def test_gap_", "def test_")
+            out.append(ids_comment(k) + "\n" + b.rstrip() + "\n")
+    return "\n\n".join(out)
+
+SUBS = {
+    "F-14": [('waivers(net, "league_a")', "waivers(net, LEAGUE_A)")],
+    "F-24": [('make_league("<league-a id>")', "make_league(espn_id(LEAGUE_A))"),
+             ('make_league("<league-b id>", swid=SWID_B, mine_first=False)',
+              "make_league(espn_id(LEAGUE_B), swid=SWID_B, mine_first=False)"),
+             ("    from autopilot_fakes import SWID_B\n", "")],
+    "F-06": [("== (STAR,)", "== (NF_STAR,)"), ("_ids(), ADD, 2)", "_ids(), NF_ADD, 2)")],
+    "F-22": [("def test_read_back_refuses_a_claim_for_another_add_or_team",
+              "@pytest.mark.parametrize(\"how\", [\"add\", \"team\"])\ndef test_read_back_refuses_a_claim_for_another_add_or_team")],
+}
+def build(keys):
+    chunks = []
+    for k in keys:
+        s = convert(k)
+        for a, b in SUBS.get(k, []):
+            assert a in s, (k, a)
+            s = s.replace(a, b)
+        chunks.append(s)
+    return "\n\n".join(chunks)
+
+claims = [k for k in G if Path(G[k]["file"]).name in CLAIMS_SRC]
+advice = [k for k in G if k not in claims]
+print("claims", len(claims), claims); print("advice", len(advice), advice)
+Path("/tmp/gaps/claims_body.py").write_text(build(claims))
+Path("/tmp/gaps/advice_body.py").write_text(build(advice))
