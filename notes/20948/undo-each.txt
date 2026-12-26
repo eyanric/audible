@@ -1,0 +1,75 @@
+### undo: F1 (the whole phone block)
+_____ test_a_phone_row_shows_the_name_and_whole_numbers[espn_davis_drive] ______
+E       AssertionError: espn_davis_drive 360px before the draft: the page is 499 wide on a 360 screen
+E         espn_davis_drive 360px before the draft: overflows its panel: best 370>340
+E         espn_davis_drive 360px before the draft: overflows its panel: grab 370>340
+E         espn_davis_drive 360px before the draft: best name cell 0 px < 110
+E         espn_davis_drive 360px before the draft: best cut off: ['.c-act:TAKEN', '.c-cons:101', '.c-cons:102', '.c-cons:104', '.c-cons:106', '.c-cons:110']
+E         espn_davis_drive 360px before the draft: grab name cell 0 px < 110
+E         espn_davis_drive 360px before the draft: grab cut off: ['.c-act:TAKEN', '.c-pos:RB', '.c-pos:WR']
+E         espn_davis_drive 390px before the draft: the page is 500 wide on a 390 screen
+E         espn_davis_drive 390px before the draft: best name cell 0 px < 110
+E         espn_davis_drive 390px before the draft: best cut off: ['.c-act:TAKEN', '.c-cons:101', '.c-cons:102', '.c-cons:104', '.c-cons:106', '.c-cons:110']
+E         espn_davis_drive 390px before the draft: grab name cell 0 px < 110
+E         espn_davis_drive 390px before the draft: grab cut off: ['.c-act:TAKEN', '.c-pos:RB', '.c-pos:WR']
+E         espn_davis_drive 430px before the draft: the page is 499 wide on a 430 screen
+
+### undo: F1 header wrap alone (age line of its own)
+_____ test_a_phone_row_shows_the_name_and_whole_numbers[espn_davis_drive] ______
+E       AssertionError: espn_davis_drive 360px before the draft: the page is 499 wide on a 360 screen
+E         espn_davis_drive 390px before the draft: the page is 500 wide on a 390 screen
+E         espn_davis_drive 430px before the draft: the page is 499 wide on a 430 screen
+E         espn_davis_drive 360px pick 6: the page is 499 wide on a 360 screen
+E         espn_davis_drive 390px pick 6: the page is 500 wide on a 390 screen
+E         espn_davis_drive 430px pick 6: the page is 499 wide on a 430 screen
+E         espn_davis_drive 360px my own pick: the page is 499 wide on a 360 screen
+E         espn_davis_drive 390px my own pick: the page is 500 wide on a 390 screen
+E         espn_davis_drive 430px my own pick: the page is 499 wide on a 430 screen
+E       assert not ['espn_davis_drive 360px before the draft: the page is 499 wide on a 360 screen', 'espn_davis_drive 390px before the d...k 6: the page is 500 wide on a 390 screen', 'espn_davis_driv
+______ test_a_phone_row_shows_the_name_and_whole_numbers[sleeper_boyfun] _______
+E       AssertionError: sleeper_boyfun 360px before the draft: the page is 499 wide on a 360 screen
+E         sleeper_boyfun 390px before the draft: the page is 500 wide on a 390 screen
+
+### undo: F4 (draftStarted = the platform's word only)
+________ test_a_hand_mirrored_draft_has_started_once_a_pick_is_recorded ________
+E           AssertionError: {'pickNo': 'PRE-DRAFT', 'word': 'Draft not started', 'num': None, 'alert': 'Not started', ...}
+E           assert {'pickNo': 'P...started', ...} == {'pickNo': 'P...t': None, ...}
+E             
+E             Omitting 1 identical items, use -vv to show
+E             Differing items:
+E             {'title': 'audible · pre-draft'} != {'title': 'in 4 · audible'}
+E             {'pickNo': 'PRE-DRAFT'} != {'pickNo': 'PICK 4'}
+E             {'num': None} != {'num': '4'}
+E             {'alert': 'Not started'} != {'alert': None}
+E             {'word': 'Draft not started'} != {'word': None}
+E             Use -v to get more diff
+1 failed, 8 deselected in 3.46s
+
+### undo: F7 bye column 46 -> 38 alone
+E       AssertionError: espn_davis_drive 600px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         espn_davis_drive 1366px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         espn_davis_drive 1440px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         espn_davis_drive 1500px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         espn_davis_drive 1920px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E       assert not ["espn_davis_drive 600px: byes cut off: ['W10', 'W11', 'W13', 'W14']", "espn_davis_drive 1366px: byes cut off: ['W10',...px: byes cut off: ['W10', 'W11', 'W13', 'W14']", "espn_davis
+E       AssertionError: sleeper_boyfun 600px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         sleeper_boyfun 1366px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         sleeper_boyfun 1440px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         sleeper_boyfun 1500px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         sleeper_boyfun 1920px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E       assert not ["sleeper_boyfun 600px: byes cut off: ['W10', 'W11', 'W13', 'W14']", "sleeper_boyfun 1366px: byes cut off: ['W10', 'W1...00px: byes cut off: ['W10', 'W11', 'W13', 'W14']", "sleeper_
+2 failed, 7 deselected in 5.78s
+
+### undo: F7 name pinned below 1500 alone
+E       AssertionError: espn_davis_drive 1366px: name cell 14 px < 150
+E         espn_davis_drive 1366px: names cut off: ['Jahmyr Gibbs', 'Bijan Robinson', 'Puka Nacua', "Ja'Marr Chase"] (145)
+E         espn_davis_drive 1440px: name cell 88 px < 150
+E         espn_davis_drive 1440px: names cut off: ['Jahmyr Gibbs', 'Bijan Robinson', 'Puka Nacua', "Ja'Marr Chase"] (107)
+E       assert not ['espn_davis_drive 1366px: name cell 14 px < 150', 'espn_davis_drive 1366px: names cut off: [\'Jahmyr Gibbs\', \'Bijan...spn_davis_drive 1440px: names cut off: [\'Jahmyr Gibbs\', \'
+E       AssertionError: sleeper_boyfun 1366px: name cell 14 px < 150
+E         sleeper_boyfun 1366px: names cut off: ['Jahmyr Gibbs', 'Bijan Robinson', "Ja'Marr Chase", 'Josh Allen'] (144)
+E         sleeper_boyfun 1440px: name cell 88 px < 150
+E         sleeper_boyfun 1440px: names cut off: ['Jahmyr Gibbs', 'Bijan Robinson', "Ja'Marr Chase", 'Jahmyr Gibbs'] (125)
+E       assert not ['sleeper_boyfun 1366px: name cell 14 px < 150', 'sleeper_boyfun 1366px: names cut off: [\'Jahmyr Gibbs\', \'Bijan Rob...leeper_boyfun 1440px: names cut off: [\'Jahmyr Gibbs\', \'Bi
+2 failed, 7 deselected in 5.81s
+
