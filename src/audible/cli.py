@@ -374,15 +374,30 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
 
 def cmd_cheatsheet(args: argparse.Namespace) -> int:
+    from types import SimpleNamespace
+    from typing import cast
+
     from .draft import build_board
-    from .draft.cheatsheet import build_cheatsheet, render_csv, render_html
+    from .draft.cheatsheet import (
+        age_phrase,
+        build_cheatsheet,
+        empty_positions_line,
+        render_csv,
+        render_html,
+        targets_line,
+    )
+    from .draft.service import CockpitService
+    from .server.state import _data_vintage
     from .snapshot import SNAPSHOTS_DIR, today_utc
 
     cfg = _load(args.league)
     date = args.date or today_utc()
     print(f"Building cheat sheet for [{cfg.key}] {cfg.name} (value={cfg.value_metric})...")
     board = build_board(cfg)
-    cs = build_cheatsheet(board, cfg, date)
+    # How old the board's inputs are, read the way the server reads it. _data_vintage uses
+    # `service.config` and nothing else, so a stand-in that holds the config is enough.
+    vintage = _data_vintage(cast("CockpitService", SimpleNamespace(config=cfg)))
+    cs = build_cheatsheet(board, cfg, date, oldest_days=vintage["oldest_days"])
 
     out_dir = SNAPSHOTS_DIR.parent / "cheatsheets"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -392,11 +407,13 @@ def cmd_cheatsheet(args: argparse.Namespace) -> int:
     html_path.write_text(render_html(cs), encoding="utf-8")
 
     tiers = {pos: (tps[-1].tier if tps else 0) for pos, tps in cs.by_position.items()}
-    drafted = [e for e in cs.overall if e.adp_rank is not None and e.adp_rank <= 200]
-    targets = sum(1 for e in drafted if (e.value or 0) >= 12)
     tier_str = ", ".join(f"{p}={t}" for p, t in tiers.items())
     print(f"  {len(cs.overall)} players; tiers/pos: {tier_str}")
-    print(f"  {targets} targets within ADP top-200 (of {len(drafted)} drafted-range players)")
+    print(f"  {targets_line(cs.overall)}")
+    print(f"  oldest input: {age_phrase(cs.oldest_days)}")
+    missing = empty_positions_line(cs)
+    if missing:
+        print(f"  {missing}")
     print(f"  CSV  -> {csv_path}")
     print(f"  HTML -> {html_path}")
     return 0
