@@ -299,7 +299,7 @@ button,input{font:inherit;color:inherit}
 .pos-DB{--pc:#82a5a5}
 
 /* ── your team ───────────────────────────────────────────── */
-#rosterList{padding:4px 0}
+#rosterScroll{padding:4px 0}
 .slot{padding:3px 9px 4px}
 .slot + .slot{border-top:1px solid var(--line-soft)}
 .slot-top{display:flex;align-items:center;gap:8px}
@@ -317,6 +317,14 @@ button,input{font:inherit;color:inherit}
 }
 .slot-players{margin:1px 0 0 52px;font-size:11.5px;color:var(--txt-2);line-height:1.35}
 .slot-players:empty{display:none}
+/* F6 (draft-page-night-2026-12-25): my picks that fill no starting slot, in pick order, under
+   the slots. It lives in the same scroller as the slots, so a long bench scrolls inside the
+   panel and never lengthens the page. */
+#benchBox{border-top:1px solid var(--line-soft)}
+#benchBox .slot-name.bench-title{flex:0 0 auto;color:var(--txt)}
+#benchCount{font-family:var(--f-mono);font-size:11px;color:var(--txt-3)}
+.bench-row{display:flex;align-items:center;gap:6px;margin:1px 0 0 52px;min-width:0;line-height:1.35}
+.bench-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:var(--txt-2)}
 .pfoot{
   flex:0 0 auto;border-top:1px solid var(--line-soft);padding:6px 9px;
   font-family:var(--f-cond);font-size:11px;line-height:1.5;color:var(--txt-3);letter-spacing:.03em;
@@ -837,7 +845,16 @@ col.w-act{width:140px}
         <span id="starterState" class="spacer open"></span>
       </div>
       <div class="calm" id="rosterCalm" hidden>No roster yet.</div>
-      <div class="pbody grow" id="rosterList"></div>
+      <div class="pbody grow" id="rosterScroll">
+        <div id="rosterList"></div>
+        <div id="benchBox" class="slot" hidden>
+          <div class="slot-top">
+            <span class="slot-name bench-title" title="Picks that fill no starting slot, in pick order">BENCH</span>
+            <span id="benchCount"></span>
+          </div>
+          <div id="benchList"></div>
+        </div>
+      </div>
       <div class="pfoot">
         <div id="slotLine">draft slot unresolved</div>
         <div id="draftLine"></div>
@@ -1005,8 +1022,8 @@ col.w-act{width:140px}
         <button id="undoBtn" class="btn" type="button" disabled>Undo</button>
       </div>
       <div id="grabEmpty" hidden>
-        <b>Nobody at risk before your next pick.</b>
-        <span>Take the best board player &mdash; the names below will still be there.</span>
+        <b id="grabEmptyHead">Nobody at risk before your next pick.</b>
+        <span id="grabEmptyBody">Take the best board player &mdash; the names below will still be there.</span>
       </div>
       <div class="pbody" id="grabScroll">
         <table class="ptable" aria-label="Grab now">
@@ -1126,6 +1143,14 @@ var ACTION_TIMEOUT_MS = 8000;
    the player who slid into the place. Now the centre column stands still until this long
    after the last click in the lists (see `freezeTouch`). */
 var FREEZE_MS = 1200;
+/* F2 of the 2026-12-25 night review. A press on a row whose place on the screen held another
+   player at any time in the MOVED_MS before it, because a poll's answer redrew the lists,
+   marks nobody; a press within HELD_AGAIN_MS of the first held-back one is the second half of
+   a double click and is held back too. After that a press marks. */
+var MOVED_MS = 700;
+var HELD_AGAIN_MS = 500;
+/* F8. A failed or given-up note stays on screen at least this long, whatever a poll shows. */
+var NOTE_MIN_MS = 3000;
 /* Hard cap on rendered best-available rows. It guards against a runaway answer, and it must
    stay above what the server really sends, or players it sent have no row until a search, a
    tab or a sort. The longest list, over whole drafts from the first pick on the pinned boards
@@ -1291,6 +1316,12 @@ var S = {
   markPending: {},       // id -> {seq} while its POST is under way (double-click guard)
   hold: {},              // id -> "pending" | "done" | "gone": rows a pointer mark keeps in place
   freeze: null,          // {timer, due} while the centre column stands still
+  log: [],               // who stood where in the lists, per drawing shown lately, oldest first
+  drawBy: "user",        // who caused the redraw under way: "poll" (an answer) or "user"
+  press: null,           // {rec, held, live}: the latest press on a row and the verdict on it
+  heldAt: null,          // page time of the first held-back press of a series
+  noHighlight: false,    // a held-back press cleared the highlight: no redraw brings it back
+  noteCtx: null,         // {seq, kind, id, name, at, msg}: the failed or given-up note on screen
   actionMsg: "",
   actionErr: false,
   actionLong: false,     // the note is the F5 give-up sentence: wider than the usual cap
@@ -1345,26 +1376,129 @@ function createPlayerRow(scope) {
   // pointerdown, not mousedown: iOS synthesises mouse events late and drops them
   // entirely if the touch turns into a scroll, so a tap could select nothing.
   // A held row is not selected by a press: the highlight must never come to rest on a player
-  // who was just marked, or a following `t` or Enter would send him again.
-  tr.addEventListener("pointerdown", function () {
+  // who was just marked, or a following `t` or Enter would send him again. The same goes for a
+  // press that was held back because the row had moved (see `judgePress`).
+  tr.addEventListener("pointerdown", function (ev) {
+    var held = judgePress(scope, rec, ev);
+    S.press = { rec: rec, held: held, live: true };
+    if (held) { holdBack(); return; }
     if (!holding(rec.id)) select(scope, rec.id, false);
   });
+  // A touch tap focuses the row AFTER its pointerup, so `live` lasts until the click.
   tr.addEventListener("focus", function () {
+    if (S.press && S.press.live && S.press.held && S.press.rec === rec) return;
     if (!holding(rec.id)) select(scope, rec.id, false);
+  });
+  tr.addEventListener("click", function () {
+    if (pressHeld(rec)) endHeldPress(rec);
   });
   btn.addEventListener("click", function (ev) {
     ev.preventDefault();
     ev.stopPropagation();
+    // `detail` is 0 for a click the keyboard made (Enter or Space on a focused button): a
+    // key is never held back. A click of a pointer press that was held back marks nobody.
+    if (ev.detail > 0 && pressHeld(rec)) { endHeldPress(rec); return; }
     fireMark(rec);
   });
   // F2: the row is the recovery path for a miss on the button. Single click stays
   // pure selection -- it is the keyboard-nav anchor -- so the action goes on dblclick.
   tr.addEventListener("dblclick", function (ev) {
     ev.preventDefault();
+    if (pressHeld(rec)) { endHeldPress(rec); return; }
     fireMark(rec);
   });
 
   return rec;
+}
+
+/* ───────────── a press on a row that moved (F2) ─────────────
+   The list goes on moving when a pick comes in -- a stale board is worse -- so a press is
+   judged by WHERE and WHEN it landed. Every time the page is drawn it keeps who stands at each
+   place of both lists (`noteDrawing`). A press (`pointerdown`) is held back when, in any
+   drawing that was on screen in the MOVED_MS before it, another player stood at the place of
+   the row it landed on. A place is the row's position in its list, which is where a resting
+   pointer is: scrolling the list or an alert strip pushing the page down is not a move of
+   players. Only redraws that a poll's answer caused are kept apart: a redraw the user caused
+   (typing, a sort, a filter, undo, a mark) or the one that ends the freeze starts the log
+   afresh, because the user has just seen what it did. Nothing here is a timer: the press is
+   compared with the page clock when it comes. */
+var LISTS = ["grab", "best"];
+var MOVED_NOTE = "The list had just moved \u2014 nobody marked. Click again.";
+
+/* Who stands at each place of both lists now. */
+function drawing() {
+  var d = { t: performance.now(), grab: [], best: [] };
+  LISTS.forEach(function (scope) {
+    Array.prototype.forEach.call($(scope + "Body").children, function (tr) {
+      d[scope].push(tr.getAttribute("data-id"));
+    });
+  });
+  return d;
+}
+
+function noteDrawing(by) {
+  var d = drawing();
+  if (by === "poll") {
+    S.log.push(d);
+    // a drawing that left the screen before the window of every press to come is of no use
+    while (S.log.length > 1 && S.log[1].t < d.t - MOVED_MS) S.log.shift();
+  } else {
+    S.log = [d];
+  }
+}
+
+/* Was another player at this place in a drawing shown in the last MOVED_MS? A place that was
+   empty (the list was shorter) is not another player. */
+function slidUnder(scope, place, id, now) {
+  var key = String(id);
+  for (var i = 0; i < S.log.length; i++) {
+    var next = S.log[i + 1];
+    if (next && next.t < now - MOVED_MS) continue;   // gone from the screen before the window
+    var who = S.log[i][scope][place];
+    if (who != null && who !== key) return true;
+  }
+  return false;
+}
+
+/* The verdict on a press: true when it marks nobody. A press on the same player as before is
+   never held; only the primary button or a touch is judged. */
+function judgePress(scope, rec, ev) {
+  if (ev.button > 0 || rec.id == null) return false;
+  var now = performance.now();
+  if (S.heldAt !== null && now - S.heldAt > HELD_AGAIN_MS) S.heldAt = null;
+  if (S.heldAt !== null) return true;   // the second half of a double click
+  var place = Array.prototype.indexOf.call(rec.el.parentNode.children, rec.el);
+  if (!slidUnder(scope, place, rec.id, now)) return false;
+  S.heldAt = now;
+  // After this the list stands as the user has been told: the next press is judged by what
+  // is drawn from here on, not by the move that was just held against him.
+  S.log = S.log.slice(-1);
+  return true;
+}
+
+/* A held-back press says so, and leaves no highlight at all -- neither on the player who slid
+   in nor anywhere a following `t` or Enter could take it to him -- until something selects. */
+function holdBack() {
+  S.sel = null;
+  S.noHighlight = true;
+  paintSelection();
+  renderEnterHint();
+  S.actionMsg = MOVED_NOTE;
+  S.actionErr = false;
+  S.actionLong = true;    // a sentence, not a name: the wide slot of the give-up note
+  renderAction();
+}
+
+function pressHeld(rec) {
+  return !!S.press && S.press.held && S.press.rec === rec;
+}
+
+/* The click (or double click) of a held-back press is over. Its focus must not stay on the
+   row, or Enter on the focused button would mark the player who slid in. */
+function endHeldPress(rec) {
+  S.press.live = false;
+  var a = document.activeElement;
+  if (a && a !== document.body && rec.el.contains(a)) a.blur();
 }
 
 /* THE ONE ACTION, from either entry point. `markTaken` is guarded per id, so a
@@ -1632,6 +1766,7 @@ function selKey(scope, id) { return scope + "|" + id; }
 
 function select(scope, id, scroll, keepFocus) {
   if (id == null) return;
+  S.noHighlight = false;
   S.sel = { scope: scope, id: id };
   var k = selKey(scope, id);
   for (var i = 0; i < S.nav.length; i++) {
@@ -1674,6 +1809,7 @@ function paintSelection() {
    marks -- and never into Grab now, which the query does not filter. */
 function resolveSelection() {
   if (!S.nav.length) { S.sel = null; return; }
+  if (S.noHighlight) { S.sel = null; paintSelection(); return; }   // see holdBack
   if (S.sel) {
     var k = selKey(S.sel.scope, S.sel.id);
     for (var i = 0; i < S.nav.length; i++) {
@@ -2111,6 +2247,26 @@ function renderRoster(d) {
       setText(rec.players, who);
     });
 
+  // F6: my picks that fill no starting slot, in pick order, under the slots. Nothing at all
+  // while there are none.
+  var bench = roster.bench || [];
+  setHidden($("benchBox"), bench.length === 0);
+  setText($("benchCount"), bench.length || "");
+  reconcile($("benchList"), bench,
+    function (p, i) { return i; },
+    function () {
+      var el = mk("div", "bench-row");
+      var name = mk("span", "bench-name");
+      var chip = mk("span", "chip");
+      el.appendChild(name); el.appendChild(chip);
+      return { el: el, name: name, chip: chip };
+    },
+    function (rec, p) {
+      setText(rec.name, p.name || "\u2014");
+      setAttr(rec.name, "title", p.name || null);
+      setPos(rec.chip, p.position);
+    });
+
   var st = $("starterState");
   if (roster.starters_complete === true) {
     setClassName(st, "spacer done");
@@ -2292,7 +2448,13 @@ function renderCentre(d) {
   var grab = (d.grab_now || []).filter(notShadowed).slice(0, GRAB_CAP);
   var best = (d.best_available || []).filter(notShadowed);
 
-  // grab now
+  // grab now. On a finished draft "before your next pick" would be a promise about a pick
+  // that does not exist, so it has its own words (F8).
+  setText($("grabEmptyHead"), S.complete
+    ? "The draft is over." : "Nobody at risk before your next pick.");
+  setText($("grabEmptyBody"), S.complete
+    ? "Every pick has been made \u2014 nobody is on the clock."
+    : "Take the best board player \u2014 the names below will still be there.");
   setHidden($("grabEmpty"), grab.length > 0);
   setHidden($("grabScroll"), grab.length === 0);
   reconcile($("grabBody"), grab,
@@ -2488,7 +2650,9 @@ function renderAction() {
   // before the next poll lands. It may make the label sharper; it may never disable.
   var thumb = $("thumbUndo");
   var srv = (S.data && S.data.undo) || {};
-  var local = S.takenStack.length ? S.takenStack[S.takenStack.length - 1] : null;
+  // F8: once the last pick is made only the server knows what can still be undone -- the feed
+  // may have taken over the pick this page remembers.
+  var local = (S.takenStack.length && !S.complete) ? S.takenStack[S.takenStack.length - 1] : null;
   var can = (srv.available === true) || !!local;
   var name = local ? local.name : (srv.name || null);
 
@@ -2525,6 +2689,7 @@ function render(d) {
   if (!S.freeze) renderCentre(d);
   renderRight(d);
   renderAction();
+  noteDrawing(S.drawBy);
 }
 
 function applyState(d) {
@@ -2579,6 +2744,7 @@ function acceptState(n, d) {
     S.stackStaleSeq = null;
     S.takenStack = serverStack(d.undo, n);
   }
+  settleNote(d, n);
   applyState(d);
   return true;
 }
@@ -2623,7 +2789,9 @@ function poll(atOnce) {
   h.promise
     .then(function (j) {
       if (S.poll === h) S.poll = null;
-      acceptState(n, j);
+      // the redraw this answer causes is the one a press is judged against (F2)
+      S.drawBy = "poll";
+      try { acceptState(n, j); } finally { S.drawBy = "user"; }
     })
     .catch(function (err) {
       if (S.poll === h) S.poll = null;
@@ -2660,11 +2828,40 @@ function givenUpMessage(what) {
 
 /* The note and the Undo label name the LATEST request, not the last answer to arrive. */
 function setNote(n, msg, err, long) {
-  if (n < S.noteSeq) return;
+  if (n < S.noteSeq) return false;
   S.noteSeq = n;
   S.actionMsg = msg;
   S.actionErr = !!err;
   S.actionLong = !!long;
+  return true;
+}
+
+/* F8. A failed or given-up note is about a cause -- the mark or the undo that may not have
+   happened -- and goes when a later good answer shows that cause is over, but not before it has
+   been on screen NOTE_MIN_MS of page time. Then: a mark that is there (he is off the board) or
+   an undo that is there (he is back) clears it; the server having answered and the player being
+   as he was says so, once, in words that are no failure. A newer request's note, or any other
+   message in its place, ends this note's claim to the slot. */
+function openNote(n, kind, id, name, msg) {
+  S.noteCtx = { seq: n, kind: kind, id: String(id), name: name, at: performance.now(), msg: msg };
+}
+
+function settleNote(d, n) {
+  var c = S.noteCtx;
+  if (!c) return;
+  if (S.noteSeq !== c.seq || S.actionMsg !== c.msg) { S.noteCtx = null; return; }
+  if (n <= c.seq || boardDown(d)) return;
+  if (S.markPending[c.id] || S.undoPending) return;   // a newer request is out: wait for it
+  if (performance.now() - c.at < NOTE_MIN_MS) return;
+  var offered = offers(d, c.id);
+  S.noteCtx = null;
+  S.actionErr = false;
+  S.actionLong = true;
+  if (c.kind === "mark") {
+    S.actionMsg = offered ? "The board still has " + c.name + " \u2014 mark him again" : "";
+  } else {
+    S.actionMsg = offered ? "" : c.name + " is still marked taken \u2014 undo again";
+  }
 }
 
 /* Entries stay in the order the requests were SENT; one entry per player. */
@@ -2779,13 +2976,17 @@ function markTaken(id, name) {
     if (h.timedOut) {
       console.error("[audible] mark taken got no answer:", label);
       S.stackStaleSeq = Math.max(S.stackStaleSeq || 0, n);
-      setNote(n, givenUpMessage(label), true, true);
+      if (setNote(n, givenUpMessage(label), true, true)) {
+        openNote(n, "mark", key, label, givenUpMessage(label));
+      }
       renderAction();
       poll(true);
       return;
     }
     console.error("[audible] mark taken failed:", err);
-    setNote(n, "Mark taken failed: " + label, true);
+    if (setNote(n, "Mark taken failed: " + label, true)) {
+      openNote(n, "mark", key, label, "Mark taken failed: " + label);
+    }
     renderAction();
   });
 }
@@ -2838,13 +3039,17 @@ function undoTaken() {
     if (h.timedOut) {
       console.error("[audible] undo got no answer:", target.name);
       S.stackStaleSeq = Math.max(S.stackStaleSeq || 0, n);
-      setNote(n, givenUpMessage("Undo of " + target.name), true, true);
+      if (setNote(n, givenUpMessage("Undo of " + target.name), true, true)) {
+        openNote(n, "undo", target.id, target.name, givenUpMessage("Undo of " + target.name));
+      }
       renderAction();
       poll(true);
       return;
     }
     console.error("[audible] undo failed:", err);
-    setNote(n, "Undo failed: " + target.name, true);
+    if (setNote(n, "Undo failed: " + target.name, true)) {
+      openNote(n, "undo", target.id, target.name, "Undo failed: " + target.name);
+    }
     renderAction();
   });
 }
@@ -2870,6 +3075,7 @@ function isTyping(t) {
 }
 
 document.addEventListener("keydown", function (e) {
+  if (S.press) S.press.live = false;
   // Undo has to be reachable without leaving the search box, or a mis-heard name costs
   // you the row you were about to type next. Ctrl+Z is the idiom; the field was cleared
   // programmatically after the mark, so there is no native edit history worth keeping.
