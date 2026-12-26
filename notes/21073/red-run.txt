@@ -1,6 +1,5 @@
-New tests run on the unchanged code (commit 834c654), 'pytest tests/test_cheatsheet.py':
+failed on unchanged code: 35 of 50 (the other 15 pin behaviour that already held: vorp order/tiers, 5-page limit, tier bar in extra tables)
 
-failing tests:
 FAILED tests/test_cheatsheet.py::test_header_names_the_metric_only[espn_danger_zone]
 FAILED tests/test_cheatsheet.py::test_header_names_the_metric_only[espn_davis_drive]
 FAILED tests/test_cheatsheet.py::test_header_names_the_metric_only[espn_green_hope]

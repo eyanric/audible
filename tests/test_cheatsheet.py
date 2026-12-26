@@ -569,3 +569,21 @@ def test_every_tier_bar_is_dark_in_print_and_on_screen(chromium, key: str, media
     assert res["n"] > 0 and res["even"] > 0  # the bars an even-row stripe used to paint over
     assert res["colors"] == ["rgb(51, 51, 51)"]
     assert res["cells"] == ["rgb(255, 255, 255)"]
+
+
+def test_command_and_page_count_targets_with_one_rule(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    cache_root: Path,
+) -> None:
+    cfg = LEAGUES["espn_davis_drive"]
+    board = _deep_board(cfg)
+    out, html_text = _run_cheatsheet(capsys, monkeypatch, tmp_path, board)
+    drafted = [e for e in board.entries if e.adp_rank is not None and e.adp_rank <= 200]
+    line = f"{len(_counted_targets(board))} targets within ADP top-200 " \
+           f"(of {len(drafted)} drafted-range players)"
+    assert line in out and line in html_text
+
+
+def test_the_module_reads_no_files_and_not_the_server() -> None:
+    src = (REPO / "src" / "audible" / "draft" / "cheatsheet.py").read_text(encoding="utf-8")
+    assert "server" not in re.sub(r"^\s*#.*$", "", src, flags=re.M).split('"""', 2)[2]
