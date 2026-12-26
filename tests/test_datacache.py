@@ -178,3 +178,81 @@ def test_the_catalog_survives_an_unreachable_sleeper(
 
     monkeypatch.setattr(SleeperAdapter, "_get", unreachable)
     assert adapter.get_players_catalog(force=True) == catalog
+
+
+# --- a cut-off JSON file is absent, not a crash (review 21046, 6) --------------------------
+
+
+def test_a_cut_off_json_file_is_absent_and_named_in_one_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    import logging
+
+    cache = JsonCache(tmp_path)
+    cache.set("sleeper_players_nfl", {"1": {"full_name": "A Player"}})
+    path = tmp_path / "sleeper_players_nfl.json"
+    path.write_text(path.read_text()[:12])
+    for read in (
+        lambda: cache.get("sleeper_players_nfl", max_age_s=3600),
+        lambda: cache.get_stale("sleeper_players_nfl"),
+    ):
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="audible.cache"):
+            assert read() is None
+        warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert len(warnings) == 1 and "sleeper_players_nfl.json" in warnings[0].getMessage()
+
+
+def test_an_unreadable_json_file_is_absent_too(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    cache = JsonCache(tmp_path)
+    (tmp_path / "a_folder.json").mkdir()  # reading it raises an OSError, like a bad disk
+    assert cache.get("a_folder", max_age_s=3600) is None
+    assert cache.get_stale("a_folder") is None
+    (tmp_path / "bytes.json").write_bytes(b"\xff\xfe\x00bad")  # not UTF-8: a ValueError
+    assert cache.get_stale("bytes") is None
+
+
+def test_a_cut_off_catalog_is_fetched_again_when_the_network_is_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from audible.adapters.sleeper import PLAYERS_CACHE_KEY, SleeperAdapter
+
+    adapter = SleeperAdapter(cache=JsonCache(tmp_path))
+    adapter.close()
+    (tmp_path / f"{PLAYERS_CACHE_KEY}.json").write_text('{"4034": {"full_na')
+    fresh = {"4034": {"full_name": "A Player"}}
+    monkeypatch.setattr(SleeperAdapter, "_get", lambda *_a, **_k: fresh)
+    assert adapter.get_players_catalog() == fresh
+    assert JsonCache(tmp_path).get_stale(PLAYERS_CACHE_KEY) == fresh, "and written back whole"
+
+
+def test_a_cut_off_catalog_with_no_network_raises_the_network_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from audible.adapters.sleeper import PLAYERS_CACHE_KEY, SleeperAdapter
+
+    adapter = SleeperAdapter(cache=JsonCache(tmp_path))
+    adapter.close()
+    (tmp_path / f"{PLAYERS_CACHE_KEY}.json").write_text('{"4034": {"full_na')
+
+    def unreachable(*_a: Any, **_k: Any) -> Any:
+        raise ConnectionError("network unplugged")
+
+    monkeypatch.setattr(SleeperAdapter, "_get", unreachable)
+    with pytest.raises(ConnectionError):
+        adapter.get_players_catalog()
+
+
+def test_cut_off_projections_are_fetched_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from audible.adapters.sleeper import SleeperAdapter
+
+    adapter = SleeperAdapter(cache=JsonCache(tmp_path))
+    adapter.close()
+    (tmp_path / "sleeper_projections_2026_WR.json").write_text('[{"player_id": "40')
+    rows = [{"player_id": "4034", "stats": {"rec": 60.0}}]
+    monkeypatch.setattr(SleeperAdapter, "_get", lambda *_a, **_k: rows)
+    assert adapter.get_projections(2026, "WR") == rows
