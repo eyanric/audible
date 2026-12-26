@@ -1126,7 +1126,12 @@ var ACTION_TIMEOUT_MS = 8000;
    the player who slid into the place. Now the centre column stands still until this long
    after the last click in the lists (see `freezeTouch`). */
 var FREEZE_MS = 1200;
-var MAX_ROWS = 140;        // hard cap on rendered best-available rows
+/* Hard cap on rendered best-available rows. It guards against a runaway answer, and it must
+   stay above what the server really sends, or players it sent have no row until a search, a
+   tab or a sort. The longest list, over whole drafts from the first pick on the pinned boards
+   (League A 305, League B 221, espn_green_hope 238), is 305; times 1.25 is 381, up to the next
+   50 is 400. */
+var MAX_ROWS = 400;
 var GRAB_CAP = 5;
 
 // One ordered list. `opt` tabs render only for leagues that actually have the position.
@@ -2170,7 +2175,7 @@ function filteredBest(list) {
     out.push(p);
   }
   // Sort BEFORE the cap. Capping first would sort only the first MAX_ROWS of the board's
-  // own order, so "sort by vs ESPN" would miss every bargain below row 140 -- which is
+  // own order, so "sort by vs ESPN" would miss every bargain below row MAX_ROWS -- which is
   // most of them.
   var total = out.length;
   sortRows(out);

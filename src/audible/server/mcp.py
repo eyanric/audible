@@ -442,9 +442,10 @@ def _full_rows(
 ) -> list[dict[str, Any]]:
     """Every available player, joined the same way as a row in the served slice.
 
-    The ordering numbers are computed once, in `state._score_rows`, over the served slice
-    only; a player in it carries the same three here, and one deeper than that carries
-    none (null, not zero: he was never scored).
+    The ordering numbers are computed once, in `state._score_rows`, over the served rows
+    (the value cut and the players the market prices inside this draft); a player in them
+    carries the same three here, and one deeper than that carries none (null, not zero: he
+    was never scored).
     """
     byes = served_byes(service)
     usage = getattr(service, "usage", None)
@@ -710,7 +711,10 @@ def build_mcp(service: CockpitService, *, auth_token: str | None = None) -> Fast
         # picks I still hold, subtract the slots still empty, and only when that slack runs
         # out does need become binding. It is the same omission the replacement baseline had
         # -- modelling the starting lineup and forgetting the bench that gets drafted around it.
-        pool = s["best_available"]
+        # The rows that are only there because the market prices them inside this draft are for
+        # the page's search and tabs: they rank too low to be a pick, and `recommend` and its
+        # call must read the pool they always read.
+        pool = [p for p in s["best_available"] if not p.get("market_only")]
         slack = clock["slack_picks"]
         forced = slack is not None and slack <= 0
         seat = _seat(s)

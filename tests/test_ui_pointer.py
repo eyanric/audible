@@ -846,3 +846,17 @@ def test_one_arrow_press_moves_one_row_after_a_filter(ui: Ui) -> None:
     ui.page.locator(f"#tabs button[data-key='{pos}']").click()
     assert ui.selected()["id"] == held["id"]
     _one_row_below(ui)
+
+
+# =======================================================================================
+# F3 of docs/reviews/draft-page-night-2026-12-25.md: THE PAGE DRAWS EVERY ROW IT IS SENT
+# =======================================================================================
+def test_every_player_the_server_sends_has_a_row(ui: Ui, synth: Cockpit) -> None:
+    """The server now sends the players the market prices inside the draft as well (the rows
+    marked `market_only`); with the page's cap at 140 they had no row until a search, a tab or
+    a sort. Opening order, no search: every id sent is drawn."""
+    sent = _state(synth)["best_available"]
+    assert any(p["market_only"] for p in sent)
+    drawn = ui.page.evaluate(
+        "() => Array.from(document.querySelectorAll('#bestBody tr.prow')).map(tr => tr.dataset.id)")
+    assert [p["id"] for p in sent if p["id"] not in set(drawn)] == []
