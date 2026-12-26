@@ -1,0 +1,177 @@
+(page = unchanged base page 2e7c77a; tests/test_ui_phone.py new)
+E       AssertionError: espn_davis_drive 360px before the draft: the page is 499 wide on a 360 screen
+E         espn_davis_drive 360px before the draft: overflows its panel: best 370>340
+E         espn_davis_drive 360px before the draft: overflows its panel: grab 370>340
+E         espn_davis_drive 360px before the draft: best name cell 0 px < 110
+E         espn_davis_drive 360px before the draft: best cut off: ['.c-act:TAKEN', '.c-cons:101', '.c-cons:102', '.c-cons:104', '.c-cons:106', '.c-cons:110']
+E         espn_davis_drive 360px before the draft: grab name cell 0 px < 110
+E         espn_davis_drive 360px before the draft: grab cut off: ['.c-act:TAKEN', '.c-pos:RB', '.c-pos:WR']
+E         espn_davis_drive 390px before the draft: the page is 500 wide on a 390 screen
+E         espn_davis_drive 390px before the draft: best name cell 0 px < 110
+E         espn_davis_drive 390px before the draft: best cut off: ['.c-act:TAKEN', '.c-cons:101', '.c-cons:102', '.c-cons:104', '.c-cons:106', '.c-cons:110']
+E         espn_davis_drive 390px before the draft: grab name cell 0 px < 110
+E         espn_davis_drive 390px before the draft: grab cut off: ['.c-act:TAKEN', '.c-pos:RB', '.c-pos:WR']
+E         espn_davis_drive 430px before the draft: the page is 499 wide on a 430 screen
+E         espn_davis_drive 430px before the draft: best name cell 40 px < 110
+E         espn_davis_drive 430px before the draft: best cut off: ['.c-act:TAKEN', '.c-cons:101', '.c-cons:102', '.c-cons:104', '.c-cons:106', '.c-cons:110']
+E         espn_davis_drive 430px before the draft: grab name cell 40 px < 110
+E         espn_davis_drive 430px before the draft: grab cut off: ['.c-act:TAKEN', '.c-pos:RB', '.c-pos:WR']
+E         espn_davis_drive 360px pick 6: the page is 499 wide on a 360 screen
+E         espn_davis_drive 360px pick 6: overflows its panel: best 370>340
+E         espn_davis_drive 360px pick 6: overflows its panel: grab 370>340
+E         espn_davis_drive 360px pick 6: best name cell 0 px < 110
+E         espn_davis_drive 360px pick 6: best cut off: ['.c-act:TAKEN', '.c-cons:101', '.c-cons:102', '.c-cons:104', '.c-cons:106', '.c-cons:110']
+E         espn_davis_drive 360px pick 6: grab name cell 0 px < 110
+E         espn_davis_drive 360px pick 6: grab cut off: ['.c-act:TAKEN', '.c-pos:RB', '.c-pos:WR']
+E         espn_davis_drive 390px pick 6: the page is 500 wide on a 390 screen
+E         espn_davis_drive 390px pick 6: best name cell 0 px < 110
+E         espn_davis_drive 390px pick 6: best cut off: ['.c-act:TAKEN', '.c-cons:101', '.c-cons:102', '.c-cons:104', '.c-cons:106', '.c-cons:110']
+E         espn_davis_drive 390px pick 6: grab name cell 0 px < 110
+E         espn_davis_drive 390px pick 6: grab cut off: ['.c-act:TAKEN', '.c-pos:RB', '.c-pos:WR']
+E         espn_davis_drive 430px pick 6: the page is 499 wide on a 430 screen
+E         espn_davis_drive 430px pick 6: best name cell 40 px < 110
+E         espn_davis_drive 430px pick 6: best cut off: ['.c-act:TAKEN', '.c-cons:101', '.c-cons:102', '.c-cons:104', '.c-cons:106', '.c-cons:110']
+E         espn_davis_drive 430px pick 6: grab name cell 40 px < 110
+E         espn_davis_drive 430px pick 6: grab cut off: ['.c-act:TAKEN', '.c-pos:RB', '.c-pos:WR']
+E         espn_davis_drive 360px my own pick: the page is 499 wide on a 360 screen
+E         espn_davis_drive 360px my own pick: overflows its panel: best 370>340
+E         espn_davis_drive 360px my own pick: best name cell 0 px < 110
+E         espn_davis_drive 360px my own pick: best cut off: ['.c-act:DRAFT HIM', '.c-cons:101', '.c-cons:102', '.c-cons:104', '.c-cons:106', '.c-cons:110']
+E         espn_davis_drive 390px my own pick: the page is 500 wide on a 390 screen
+E         espn_davis_drive 390px my own pick: best name cell 0 px < 110
+E         espn_davis_drive 390px my own pick: best cut off: ['.c-act:DRAFT HIM', '.c-cons:101', '.c-cons:102', '.c-cons:104', '.c-cons:106', '.c-cons:110']
+E         espn_davis_drive 430px my own pick: the page is 499 wide on a 430 screen
+E         espn_davis_drive 430px my own pick: best name cell 40 px < 110
+E         espn_davis_drive 430px my own pick: best cut off: ['.c-act:DRAFT HIM', '.c-cons:101', '.c-cons:102', '.c-cons:104', '.c-cons:106', '.c-cons:110']
+E       assert not ['espn_davis_drive 360px before the draft: the page is 499 wide on a 360 screen', 'espn_davis_drive 360px before the d...c-cons:104', '.c-cons:106', '.c-cons:110']", 'espn_davis_drive 360px before the draft: gra
+E       AssertionError: espn_davis_drive 360px SENDING…: the page is 484 wide on a 360 screen
+E         espn_davis_drive 360px SENDING…: overflows its panel: best 370>340
+E         espn_davis_drive 360px SENDING…: best name cell 0 px < 110
+E         espn_davis_drive 360px SENDING…: best cut off: ['.c-act:DRAFT HIM', '.c-act:SENDING…', '.c-cons:101', '.c-cons:102', '.c-cons:104', '.c-cons:106']
+E         espn_davis_drive 360px DRAFTED: the page is 484 wide on a 360 screen
+E         espn_davis_drive 360px DRAFTED: overflows its panel: best 370>340
+E         espn_davis_drive 360px DRAFTED: best name cell 0 px < 110
+E         espn_davis_drive 360px DRAFTED: best cut off: ['.c-act:DRAFT HIM', '.c-act:DRAFTED', '.c-cons:101', '.c-cons:102', '.c-cons:104', '.c-cons:106']
+E         espn_davis_drive 360px DRAFT OVER: the page is 484 wide on a 360 screen
+E         espn_davis_drive 360px DRAFT OVER: overflows its panel: best 370>340
+E         espn_davis_drive 360px DRAFT OVER: overflows its panel: grab 370>340
+E         espn_davis_drive 360px DRAFT OVER: best name cell 0 px < 110
+E         espn_davis_drive 360px DRAFT OVER: best cut off: ['.c-act:DRAFT OVER', '.c-cons:101', '.c-cons:102', '.c-cons:104', '.c-cons:106', '.c-cons:110']
+E         espn_davis_drive 360px DRAFT OVER: grab name cell 0 px < 110
+E         espn_davis_drive 360px DRAFT OVER: grab cut off: ['.c-act:DRAFT OVER', '.c-pos:RB', '.c-pos:WR']
+E       assert not ['espn_davis_drive 360px SENDING…: the page is 484 wide on a 360 screen', 'espn_davis_drive 360px SENDING…: overflows ...AFTED: the page is 484 wide on a 360 screen', 'espn_davis_drive 360px DRAFTED: overflo
+E                   AssertionError: espn_davis_drive 360: the cons header is cut off
+E                   assert not True
+E       AssertionError: espn_davis_drive 600px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         espn_davis_drive 1366px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         espn_davis_drive 1366px: name cell 22 px < 150
+E         espn_davis_drive 1366px: names cut off: ['Jahmyr Gibbs', 'Bijan Robinson', 'Puka Nacua', "Ja'Marr Chase"] (145)
+E         espn_davis_drive 1440px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         espn_davis_drive 1440px: name cell 96 px < 150
+E         espn_davis_drive 1440px: names cut off: ['Jahmyr Gibbs', 'Bijan Robinson', 'Puka Nacua', "Ja'Marr Chase"] (86)
+E         espn_davis_drive 1500px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         espn_davis_drive 1920px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E       assert not ["espn_davis_drive 600px: byes cut off: ['W10', 'W11', 'W13', 'W14']", "espn_davis_drive 1366px: byes cut off: ['W10',...davis_drive 1440px: byes cut off: ['W10', 'W11', 'W13', 'W14']", 'espn_davis_drive 1440px:
+E       AssertionError: sleeper_boyfun 360px before the draft: the page is 499 wide on a 360 screen
+E         sleeper_boyfun 360px before the draft: overflows its panel: best 370>340
+E         sleeper_boyfun 360px before the draft: overflows its panel: grab 370>340
+E         sleeper_boyfun 360px before the draft: best name cell 0 px < 110
+E         sleeper_boyfun 360px before the draft: best cut off: ['.c-act:TAKEN', '.c-cons:100', '.c-cons:101', '.c-cons:106', '.c-cons:108', '.c-cons:109']
+E         sleeper_boyfun 360px before the draft: grab name cell 0 px < 110
+E         sleeper_boyfun 360px before the draft: grab cut off: ['.c-act:TAKEN', '.c-pos:QB', '.c-pos:RB', '.c-pos:WR']
+E         sleeper_boyfun 390px before the draft: the page is 500 wide on a 390 screen
+E         sleeper_boyfun 390px before the draft: best name cell 0 px < 110
+E         sleeper_boyfun 390px before the draft: best cut off: ['.c-act:TAKEN', '.c-cons:100', '.c-cons:101', '.c-cons:106', '.c-cons:108', '.c-cons:109']
+E         sleeper_boyfun 390px before the draft: grab name cell 0 px < 110
+E         sleeper_boyfun 390px before the draft: grab cut off: ['.c-act:TAKEN', '.c-pos:QB', '.c-pos:RB', '.c-pos:WR']
+E         sleeper_boyfun 430px before the draft: the page is 499 wide on a 430 screen
+E         sleeper_boyfun 430px before the draft: best name cell 40 px < 110
+E         sleeper_boyfun 430px before the draft: best cut off: ['.c-act:TAKEN', '.c-cons:100', '.c-cons:101', '.c-cons:106', '.c-cons:108', '.c-cons:109']
+E         sleeper_boyfun 430px before the draft: grab name cell 40 px < 110
+E         sleeper_boyfun 430px before the draft: grab cut off: ['.c-act:TAKEN', '.c-pos:QB', '.c-pos:RB', '.c-pos:WR']
+E         sleeper_boyfun 360px pick 6: the page is 499 wide on a 360 screen
+E         sleeper_boyfun 360px pick 6: overflows its panel: best 370>340
+E         sleeper_boyfun 360px pick 6: overflows its panel: grab 370>340
+E         sleeper_boyfun 360px pick 6: best name cell 0 px < 110
+E         sleeper_boyfun 360px pick 6: best cut off: ['.c-act:TAKEN', '.c-cons:100', '.c-cons:101', '.c-cons:106', '.c-cons:108', '.c-cons:109']
+E         sleeper_boyfun 360px pick 6: grab name cell 0 px < 110
+E         sleeper_boyfun 360px pick 6: grab cut off: ['.c-act:TAKEN', '.c-pos:QB', '.c-pos:RB', '.c-pos:WR']
+E         sleeper_boyfun 390px pick 6: the page is 500 wide on a 390 screen
+E         sleeper_boyfun 390px pick 6: best name cell 0 px < 110
+E         sleeper_boyfun 390px pick 6: best cut off: ['.c-act:TAKEN', '.c-cons:100', '.c-cons:101', '.c-cons:106', '.c-cons:108', '.c-cons:109']
+E         sleeper_boyfun 390px pick 6: grab name cell 0 px < 110
+E         sleeper_boyfun 390px pick 6: grab cut off: ['.c-act:TAKEN', '.c-pos:QB', '.c-pos:RB', '.c-pos:WR']
+E         sleeper_boyfun 430px pick 6: the page is 499 wide on a 430 screen
+E         sleeper_boyfun 430px pick 6: best name cell 40 px < 110
+E         sleeper_boyfun 430px pick 6: best cut off: ['.c-act:TAKEN', '.c-cons:100', '.c-cons:101', '.c-cons:106', '.c-cons:108', '.c-cons:109']
+E         sleeper_boyfun 430px pick 6: grab name cell 40 px < 110
+E         sleeper_boyfun 430px pick 6: grab cut off: ['.c-act:TAKEN', '.c-pos:QB', '.c-pos:RB', '.c-pos:WR']
+E         sleeper_boyfun 360px my own pick: the page is 499 wide on a 360 screen
+E         sleeper_boyfun 360px my own pick: overflows its panel: best 370>340
+E         sleeper_boyfun 360px my own pick: overflows its panel: grab 370>340
+E         sleeper_boyfun 360px my own pick: best name cell 0 px < 110
+E         sleeper_boyfun 360px my own pick: best cut off: ['.c-act:DRAFT HIM', '.c-cons:100', '.c-cons:101', '.c-cons:106', '.c-cons:108', '.c-cons:109']
+E         sleeper_boyfun 360px my own pick: grab name cell 0 px < 110
+E         sleeper_boyfun 360px my own pick: grab cut off: ['.c-act:DRAFT HIM', '.c-pos:QB', '.c-pos:RB', '.c-pos:WR']
+E         sleeper_boyfun 390px my own pick: the page is 500 wide on a 390 screen
+E         sleeper_boyfun 390px my own pick: best name cell 0 px < 110
+E         sleeper_boyfun 390px my own pick: best cut off: ['.c-act:DRAFT HIM', '.c-cons:100', '.c-cons:101', '.c-cons:106', '.c-cons:108', '.c-cons:109']
+E         sleeper_boyfun 390px my own pick: grab name cell 0 px < 110
+E         sleeper_boyfun 390px my own pick: grab cut off: ['.c-act:DRAFT HIM', '.c-pos:QB', '.c-pos:RB', '.c-pos:WR']
+E         sleeper_boyfun 430px my own pick: the page is 499 wide on a 430 screen
+E         sleeper_boyfun 430px my own pick: best name cell 40 px < 110
+E         sleeper_boyfun 430px my own pick: best cut off: ['.c-act:DRAFT HIM', '.c-cons:100', '.c-cons:101', '.c-cons:106', '.c-cons:108', '.c-cons:109']
+E         sleeper_boyfun 430px my own pick: grab name cell 40 px < 110
+E         sleeper_boyfun 430px my own pick: grab cut off: ['.c-act:DRAFT HIM', '.c-pos:QB', '.c-pos:RB', '.c-pos:WR']
+E       assert not ['sleeper_boyfun 360px before the draft: the page is 499 wide on a 360 screen', 'sleeper_boyfun 360px before the draft...'.c-cons:106', '.c-cons:108', '.c-cons:109']", 'sleeper_boyfun 360px before the draft: gra
+E       AssertionError: sleeper_boyfun 360px SENDING…: the page is 484 wide on a 360 screen
+E         sleeper_boyfun 360px SENDING…: overflows its panel: best 370>340
+E         sleeper_boyfun 360px SENDING…: overflows its panel: grab 370>340
+E         sleeper_boyfun 360px SENDING…: best name cell 0 px < 110
+E         sleeper_boyfun 360px SENDING…: best cut off: ['.c-act:DRAFT HIM', '.c-act:SENDING…', '.c-cons:100', '.c-cons:101', '.c-cons:106', '.c-cons:108']
+E         sleeper_boyfun 360px DRAFTED: the page is 484 wide on a 360 screen
+E         sleeper_boyfun 360px DRAFTED: overflows its panel: best 370>340
+E         sleeper_boyfun 360px DRAFTED: overflows its panel: grab 370>340
+E         sleeper_boyfun 360px DRAFTED: best name cell 0 px < 110
+E         sleeper_boyfun 360px DRAFTED: best cut off: ['.c-act:DRAFT HIM', '.c-act:DRAFTED', '.c-cons:100', '.c-cons:101', '.c-cons:106', '.c-cons:108']
+E         sleeper_boyfun 360px DRAFTED: grab name cell 0 px < 110
+E         sleeper_boyfun 360px DRAFTED: grab cut off: ['.c-act:DRAFT HIM', '.c-act:DRAFTED', '.c-pos:QB', '.c-pos:RB', '.c-pos:WR']
+E         sleeper_boyfun 360px DRAFT OVER: the page is 484 wide on a 360 screen
+E         sleeper_boyfun 360px DRAFT OVER: overflows its panel: best 370>340
+E         sleeper_boyfun 360px DRAFT OVER: overflows its panel: grab 370>340
+E         sleeper_boyfun 360px DRAFT OVER: best name cell 0 px < 110
+E         sleeper_boyfun 360px DRAFT OVER: best cut off: ['.c-act:DRAFT OVER', '.c-cons:100', '.c-cons:101', '.c-cons:106', '.c-cons:108', '.c-cons:109']
+E         sleeper_boyfun 360px DRAFT OVER: grab name cell 0 px < 110
+E         sleeper_boyfun 360px DRAFT OVER: grab cut off: ['.c-act:DRAFT OVER', '.c-pos:QB', '.c-pos:WR']
+E       assert not ['sleeper_boyfun 360px SENDING…: the page is 484 wide on a 360 screen', 'sleeper_boyfun 360px SENDING…: overflows its ...c-cons:101', '.c-cons:106', '.c-cons:108']", 'sleeper_boyfun 360px DRAFTED: the page i
+E                   AssertionError: sleeper_boyfun 360: the cons header is cut off
+E                   assert not True
+E       AssertionError: sleeper_boyfun 600px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         sleeper_boyfun 1366px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         sleeper_boyfun 1366px: name cell 22 px < 150
+E         sleeper_boyfun 1366px: names cut off: ['Jahmyr Gibbs', 'Bijan Robinson', "Ja'Marr Chase", 'Josh Allen'] (144)
+E         sleeper_boyfun 1440px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         sleeper_boyfun 1440px: name cell 96 px < 150
+E         sleeper_boyfun 1440px: names cut off: ['Jahmyr Gibbs', 'Bijan Robinson', "Ja'Marr Chase", 'Jahmyr Gibbs'] (97)
+E         sleeper_boyfun 1500px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E         sleeper_boyfun 1920px: byes cut off: ['W10', 'W11', 'W13', 'W14']
+E       assert not ["sleeper_boyfun 600px: byes cut off: ['W10', 'W11', 'W13', 'W14']", "sleeper_boyfun 1366px: byes cut off: ['W10', 'W1...leeper_boyfun 1440px: byes cut off: ['W10', 'W11', 'W13', 'W14']", 'sleeper_boyfun 1440px:
+E           AssertionError: {'pickNo': 'PRE-DRAFT', 'word': 'Draft not started', 'num': None, 'alert': 'Not started', ...}
+E           assert {'pickNo': 'P...started', ...} == {'pickNo': 'P...t': None, ...}
+E             
+E             Omitting 1 identical items, use -vv to show
+E             Differing items:
+E             {'title': 'audible · pre-draft'} != {'title': 'in 4 · audible'}
+E             {'num': None} != {'num': '4'}
+E             {'pickNo': 'PRE-DRAFT'} != {'pickNo': 'PICK 4'}
+E             {'alert': 'Not started'} != {'alert': None}
+E             {'word': 'Draft not started'} != {'word': None}
+E             Use -v to get more diff
+========================= 9 failed, 2 passed in 16.83s =========================
+
+Outcome on the unchanged page: 9 failed, 2 passed.
+failed: test_a_phone_row_shows_the_name_and_whole_numbers (both leagues),
+        test_the_phone_words_of_the_button_fit (both), test_the_phone_headers_for_rank_value_and_survival_sort (both),
+        test_names_are_whole_at_1440_and_byes_of_week_10_to_14_at_every_width (both),
+        test_a_hand_mirrored_draft_has_started_once_a_pick_is_recorded
+passed: test_the_call_the_clock_and_four_grab_rows_fit_on_a_390_by_844_screen (both): it holds today and must go on holding.

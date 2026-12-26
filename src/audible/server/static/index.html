@@ -346,7 +346,8 @@ button,input{font:inherit;color:inherit}
 col.w-name{width:auto}
 col.w-pos{width:44px}
 col.w-team{width:40px}
-col.w-bye{width:38px}
+/* 46, not 38: with 6px of padding each side, 26px are left and "W10" does not fit (F7) */
+col.w-bye{width:46px}
 col.w-r{width:48px}
 col.w-surv{width:52px}
 col.w-gap{width:62px}
@@ -361,6 +362,19 @@ col.w-act{width:140px}
 @media (min-width:1500px){
   col.w-name{width:360px}
   col.w-flags{width:auto}
+}
+/* F7. Below 1500 the name was what was left of the panel -- 22px at 1366, 96px at 1440 -- so
+   most names were cut. The same rule, the other way round: the NAME is pinned (190px holds
+   "Jaxon Smith-Njigba" and his "need" tag) and SIGNALS gives way. It keeps what is left from
+   1440 (about 110px: a chip or two, and every chip is in the cell's tooltip); under that what is
+   left would be a chip cut in half, so the column is not drawn and the name takes the room. */
+@media (min-width:901px) and (max-width:1499px){
+  col.w-name{width:190px}
+  col.w-flags{width:auto}
+}
+@media (min-width:901px) and (max-width:1439px){
+  col.w-name{width:auto}
+  col.w-flags,.c-flags,th.h-flags{display:none}
 }
 
 .ptable thead th{
@@ -704,6 +718,47 @@ col.w-act{width:140px}
   #q{min-height:44px;font-size:16px;width:100%;flex:1 0 100%}  /* 16px: anything smaller and iOS zooms the page */
 }
 
+/* A PHONE ROW SAYS WHOSE ROW IT IS (F1, draft-page-night-2026-12-25). The columns that were left at
+   360-430px added up to 370px (38+38+38+38+44+62+112) in a panel 340-410px wide, and the name
+   column is the only elastic one: it got 0px at 360 and 390 and 40px at 430, so a row was a
+   position chip, cut numbers and a button, with no name. What a pick-speed tap needs is the
+   name, the position, Rank, Value, Lasts and the button, so Usage and vs ESPN -- the two columns
+   that read as a second opinion, not as who this is -- are not drawn here, and every other
+   column is cut to what its content needs. The budget at the narrowest screen (360 -> a 340px
+   table): name 112, Pos 30, Rank 36, Value 36, Lasts 36, button 90. Width, not hover:none:
+   a narrow window on a laptop has the same 340px. Sized from the fallback fonts (wider than
+   the iPhone's), so "DRAFT OVER" and "VALUE" are whole there too. After the touch layer, which
+   sets the same properties at the same weight. */
+@media (max-width:520px){
+  col.w-opp,.c-opp,th.h-opp,col.w-gap,.c-gap,th.h-gap{display:none}
+  /* "board data: 123 days old", the sync chip and Pause updates are 470px of one line, and a
+     header wider than the screen makes the whole page wider (484px at 360): a phone then draws
+     everything small or scrolls sideways. The age takes a line of its own. */
+  .t-right{flex-wrap:wrap;row-gap:6px}
+  #dataAge{flex:1 0 100%;margin-right:0}
+  col.w-pos{width:30px}
+  col.w-r{width:36px}
+  col.w-surv{width:36px}
+  col.w-act{width:90px}
+  .ptable td{padding:0 2px}
+  .ptable td.c-name{padding:0 2px 0 8px}
+  .ptable td.c-act{padding:0 2px}
+  .ptable td.c-pos{text-align:center}
+  .chip{padding:1px 1px;min-width:22px;font-size:9.5px;letter-spacing:.04em}
+  .c-name,#grabBody .c-name{font-size:14px}
+  /* "need" on a line of its own: one line of ellipsis would cut the NAME for it. The row keeps
+     its height (the cell's `height`), so every row of a list is as tall as every other. */
+  .need-tag:not([hidden]){display:block;margin:0;line-height:1.1}
+  .c-num{font-size:13px}
+  .ptable thead th{padding:5px 2px;font-size:8.5px;letter-spacing:0}
+  .ptable thead th:first-child{padding-left:8px}
+  .sarrow{display:block;height:7px;line-height:7px;margin:0;font-size:7px}
+  /* The words of the button -- TAKEN, DRAFT HIM, SENDING…, DRAFTED, DRAFT OVER -- in a cell
+     that is 90px less its padding; 84px is the tap target's floor and the text may grow it. */
+  .mark,.mark.is-draft,.mark.is-pending{min-width:84px;padding:0 3px;font-size:12px;letter-spacing:0}
+  .mark:disabled{font-size:11px;padding:0 2px}
+}
+
 #thumbBar{
   display:none;position:fixed;left:0;right:0;bottom:0;z-index:30;
   gap:6px;padding:7px 9px;padding-bottom:calc(7px + env(safe-area-inset-bottom));
@@ -957,7 +1012,7 @@ col.w-act{width:140px}
         <table class="ptable" aria-label="Grab now">
           <colgroup>
             <col class="w-name"><col class="w-pos"><col class="w-team"><col class="w-bye"><col class="w-r"><col class="w-r">
-            <col class="w-r"><col class="w-surv"><col class="w-gap"><col class="w-flags"><col class="w-act">
+            <col class="w-r w-opp"><col class="w-surv"><col class="w-gap"><col class="w-flags"><col class="w-act">
           </colgroup>
           <tbody id="grabBody"></tbody>
         </table>
@@ -977,7 +1032,7 @@ col.w-act{width:140px}
         <table class="ptable" aria-label="Best available">
           <colgroup>
             <col class="w-name"><col class="w-pos"><col class="w-team"><col class="w-bye"><col class="w-r"><col class="w-r">
-            <col class="w-r"><col class="w-surv"><col class="w-gap"><col class="w-flags"><col class="w-act">
+            <col class="w-r w-opp"><col class="w-surv"><col class="w-gap"><col class="w-flags"><col class="w-act">
           </colgroup>
           <thead>
             <tr>
@@ -987,9 +1042,9 @@ col.w-act{width:140px}
               <th scope="col" class="h-bye" title="WHAT IT IS: the week this player&#39;s NFL team does not play.&#10;&#10;WHAT THE NUMBER MEANS: W7 means he scores nothing in week 7, whoever you start.&#10;&#10;WHAT TO DO: nothing on its own - one bye is normal and every player has exactly one. It matters when several of your starters share the same week; the Runs panel says so when that happens.">Bye</th>
               <th scope="col" class="num sortable" data-sort="cons" title="WHAT IT IS: where he sits when every player is put in order by the points we expect him to score under THIS league&#39;s scoring.&#10;&#10;WHAT THE NUMBER MEANS: Ja&#39;Marr Chase shows 25, so 24 players are expected to outscore him this season.&#10;&#10;WHAT TO DO: start from this order, then let VALUE and USAGE argue with it.">Rank<span class="sarrow"></span></th>
               <th scope="col" class="num sortable" data-sort="vorp" title="WHAT IT IS: how many more points he scores than the best player at his position you could still pick up for free, once this 8-team league&#39;s starting slots are full.&#10;&#10;WHAT THE NUMBER MEANS: Jahmyr Gibbs shows 1 while his RANK is 18 - seventeen players score more, but none of them puts a bigger gap between you and the free option.&#10;&#10;WHAT TO DO: when two players look close on RANK, take the better VALUE.">Value<span class="sarrow"></span></th>
-              <th scope="col" class="num sortable" data-sort="opp" title="WHAT IT IS: a second opinion built only from the work he gets - carries, targets, and the share of touches left behind by team-mates who have gone.&#10;&#10;WHAT THE NUMBER MEANS: Christian McCaffrey shows 10 against a RANK of 35: the workload says top-10 even though the points projection does not.&#10;&#10;WHAT TO DO: a much better USAGE than RANK is a buy signal. A small triangle marks the players where the two disagree most.">Usage<span class="sarrow"></span></th>
+              <th scope="col" class="num sortable h-opp" data-sort="opp" title="WHAT IT IS: a second opinion built only from the work he gets - carries, targets, and the share of touches left behind by team-mates who have gone.&#10;&#10;WHAT THE NUMBER MEANS: Christian McCaffrey shows 10 against a RANK of 35: the workload says top-10 even though the points projection does not.&#10;&#10;WHAT TO DO: a much better USAGE than RANK is a buy signal. A small triangle marks the players where the two disagree most.">Usage<span class="sarrow"></span></th>
               <th scope="col" class="num sortable" data-sort="surv" title="WHAT IT IS: the chance he is still unpicked when your next turn comes round.&#10;&#10;WHAT THE NUMBER MEANS: Derrick Henry shows 93% - he will very likely still be there. Jahmyr Gibbs shows 9% - he will very likely be gone.&#10;&#10;WHAT TO DO: spend this pick on a low number and come back for a high one.">Lasts<span class="sarrow"></span></th>
-              <th scope="col" class="num sortable" data-sort="gap" title="WHAT IT IS: how far this board&#39;s order departs from the order ESPN serves the room, compared only against players at the SAME position.&#10;&#10;WHAT THE NUMBER MEANS: Mike Evans shows +20 - twenty receivers the room takes ahead of him, this board takes behind him. He is the bargain. A negative number means the room likes him more than we do.&#10;&#10;WHAT TO DO: green is where this league&#39;s scoring disagrees with the room, and that is the edge. Sort by it to find who is underpriced.">vs ESPN<span class="sarrow"></span></th>
+              <th scope="col" class="num sortable h-gap" data-sort="gap" title="WHAT IT IS: how far this board&#39;s order departs from the order ESPN serves the room, compared only against players at the SAME position.&#10;&#10;WHAT THE NUMBER MEANS: Mike Evans shows +20 - twenty receivers the room takes ahead of him, this board takes behind him. He is the bargain. A negative number means the room likes him more than we do.&#10;&#10;WHAT TO DO: green is where this league&#39;s scoring disagrees with the room, and that is the edge. Sort by it to find who is underpriced.">vs ESPN<span class="sarrow"></span></th>
               <th scope="col" class="h-flags" title="WHAT IT IS: short notes explaining WHY a player is where he is.&#10;&#10;WHAT THE NUMBER MEANS: &#39;opp+80&#39; means the workload model puts him 80 points above the projection; &#39;vac+15%&#39; means 15% of his team&#39;s touches were left behind by players who are gone.&#10;&#10;WHAT TO DO: open the help panel (the ? button, bottom left) for the full list - every flag is spelled out there.">Signals</th>
               <th scope="col"><span class="sr">Mark taken</span></th>
             </tr>
@@ -1727,13 +1782,22 @@ function boardDown(d) {
   return !!d && (d.ok === false || d.board_ready === false);
 }
 
+/* HAS THE DRAFT STARTED. The platform's word, or any pick on record -- synced or made by hand,
+   the rule of server/mcp.py (`draft_started`). A league mirrored by hand (League B) stays
+   `pre_draft` on the platform for the whole draft, so the status alone said "not started" until
+   the last pick, with no on-the-clock look on my own turn (F4). The header, the strip and the
+   tab title all ask this and nothing else. Before the first pick it is the platform's word. */
+function draftStarted(d) {
+  return ((d.draft || {}).started !== false) || ((d.recent_picks || []).length > 0);
+}
+
 function renderTop(d) {
   var top = $("top");
   var draft = d.draft || {};
   var clock = d.clock || {};
   var lg = d.league || {};
 
-  var started = draft.started !== false;
+  var started = draftStarted(d);
   var complete = clock.complete === true;
 
   // THE TURN. At seat 8 of 8 the snake hands over two picks at once -- 8 and 9, 24 and 25,
@@ -1985,7 +2049,7 @@ function renderAlert() {
          + "with Mark taken; the board stays correct, this warning stays up.";
   } else if (panelOwns) {
     head = "";
-  } else if (d && d.draft && d.draft.started === false) {
+  } else if (d && d.draft && !draftStarted(d)) {
     kind = ""; head = "Not started";
     body = "The draft has not started. Board and roster shape are live; there is no clock yet.";
   } else if (d && d.clock && d.clock.complete === true) {
