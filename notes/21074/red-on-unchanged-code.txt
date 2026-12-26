@@ -1,0 +1,65 @@
+E       AssertionError: assert {'00-A': Oppo...s_2pt': 0.0})} == {}
+E         
+E         Left contains 1 more item:
+E         {'00-A': OpportunityXfp(gsis_id='00-A',
+E                                 games=17,
+E                                 components={'pass_2pt': 0.0,
+E                                             'pass_int': 0.0,
+E                                             'pass_td': 0.0,...
+E         
+E         ...Full output truncated (8 lines hidden), use '-vv' to show
+____________ test_f8_a_renamed_column_does_not_turn_buys_into_sells ____________
+E       AssertionError: assert not ['opp+28', 'opp+26', 'opp+24', 'opp+22', 'opp+20', 'opp-22', ...]
+__________________ test_f9_playoff_games_do_not_make_a_faller __________________
+E       assert (0.8108108108108107, 6.0, 7.4) == (1.0, 8.0, 8.0)
+E         
+E         At index 0 diff: 0.8108108108108107 != 1.0
+E         Use -v to get more diff
+___________ test_f9_a_season_type_column_with_no_reg_row_warns_once ____________
+E           AssertionError: assert {'00-WR': Tra...son_mean=4.0)} == {}
+E             
+E             Left contains 1 more item:
+E             {'00-WR': TrajInfo(factor=1.0, recent_mean=4.0, season_mean=4.0)}
+E             Use -v to get more diff
+_______________ test_f9_playoff_plays_are_not_in_the_team_shares _______________
+E       assert 0.2 == 0.5 ± 5.0e-07
+E         
+E         comparison failed
+E         Obtained: 0.2
+E         Expected: 0.5 ± 5.0e-07
+________________ test_f9_team_shares_with_no_reg_row_warn_once _________________
+E       assert (0 == 1)
+E        +  where 0 = len([])
+__________ test_f10_a_zero_or_negative_view_ranks_last_and_disagrees ___________
+E       AssertionError: assert 12 > 30
+E        +  where 12 = min(dict_values([12, 16, 33]))
+E        +    where dict_values([12, 16, 33]) = <built-in method values of dict object at 0x7f2b9d128640>()
+E        +      where <built-in method values of dict object at 0x7f2b9d128640> = {'zeroA': 12, 'zeroB': 16, 'zeroC': 33}.values
+_____ test_f12_the_view_is_modeled_plus_carried_and_the_two_are_kept_apart _____
+E       assert 0.0 == -1.0 ± 1.0e-06
+E         
+E         comparison failed
+E         Obtained: 0.0
+E         Expected: -1.0 ± 1.0e-06
+_______ test_f13_normalize_name_folds_accents_and_still_deletes_a_hyphen _______
+E       AssertionError: assert 'jos nez' == 'jose nunez'
+E         
+E         - jose nunez
+E         + jos nez
+________ test_f13_the_espn_supplement_matches_the_accent_and_the_hyphen ________
+E       AssertionError: assert {'9001': 's1'} == {'9001': 's1', '9002': 's2'}
+E         
+E         Omitting 1 identical items, use -vv to show
+E         Right contains 1 more item:
+E         {'9002': 's2'}
+E         Use -v to get more diff
+FAILED tests/test_opportunity_views.py::test_f8_a_frame_without_one_modeled_component_gives_no_view_and_names_it
+FAILED tests/test_opportunity_views.py::test_f8_a_renamed_column_does_not_turn_buys_into_sells
+FAILED tests/test_opportunity_views.py::test_f9_playoff_games_do_not_make_a_faller
+FAILED tests/test_opportunity_views.py::test_f9_a_season_type_column_with_no_reg_row_warns_once
+FAILED tests/test_opportunity_views.py::test_f9_playoff_plays_are_not_in_the_team_shares
+FAILED tests/test_opportunity_views.py::test_f9_team_shares_with_no_reg_row_warn_once
+FAILED tests/test_opportunity_views.py::test_f10_a_zero_or_negative_view_ranks_last_and_disagrees
+FAILED tests/test_opportunity_views.py::test_f12_the_view_is_modeled_plus_carried_and_the_two_are_kept_apart
+FAILED tests/test_opportunity_views.py::test_f13_normalize_name_folds_accents_and_still_deletes_a_hyphen
+FAILED tests/test_opportunity_views.py::test_f13_the_espn_supplement_matches_the_accent_and_the_hyphen

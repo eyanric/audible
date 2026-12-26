@@ -59,8 +59,9 @@ SLEEPER_SOURCED_CAVEAT = (
 class _Proj:
     points: float
     model: str  # opportunity | consensus | consensus_fallback | rookie
-    modeled: float
-    carried: float
+    modeled: float  # the modeled part of the opportunity view (0.0 without a view)
+    carried: float  # the carried part, inherited from consensus (0.0 without a view)
+    has_view: bool  # the overlay was computed: its view is modeled + carried, whatever its sign
     consensus: float
     adp: float | None
     flags: tuple[str, ...]
@@ -169,7 +170,7 @@ def _project_line(
         flags.append(f"rookie:{branch}")
         if capital is not None:
             flags.append(f"R{capital.round}.{capital.pick:03d}")
-        return _Proj(consensus, "rookie", 0.0, 0.0, consensus, adp, tuple(flags))
+        return _Proj(consensus, "rookie", 0.0, 0.0, False, consensus, adp, tuple(flags))
 
     # Post-gate: CONSENSUS is the projection of record -- it beat our opportunity model
     # out-of-sample at every position. For matched offense we still compute the opportunity
@@ -185,7 +186,9 @@ def _project_line(
                 vac_factor = 1.0 + min(0.15, 0.5 * vac.target)
             elif primary == "RB":
                 vac_factor = 1.0 + min(0.15, 0.5 * vac.carry)
-        opp_view = annualized * traj_factor * vac_factor + carried_value(line.stats, scoring)
+        modeled = annualized * traj_factor * vac_factor
+        carried = carried_value(line.stats, scoring)
+        opp_view = modeled + carried
         gap = opp_view - consensus
         if gap > 20:
             flags.append(f"opp+{gap:.0f}")  # opportunity sees upside vs consensus (buy tilt)
@@ -197,10 +200,10 @@ def _project_line(
             flags.append("faller")
         if vac_factor > 1.05:
             flags.append(f"vac+{round((vac_factor - 1) * 100)}%")
-        return _Proj(consensus, "consensus", opp_view, 0.0, consensus, adp, tuple(flags))
+        return _Proj(consensus, "consensus", modeled, carried, True, consensus, adp, tuple(flags))
 
     # IDP / K / DEF / offense without an opportunity row -> consensus.
-    return _Proj(consensus, "consensus", 0.0, 0.0, consensus, adp, ())
+    return _Proj(consensus, "consensus", 0.0, 0.0, False, consensus, adp, ())
 
 
 class MissingProjectionsError(RuntimeError):
@@ -360,8 +363,9 @@ def build_board_from_lines(
     adp_rank = {pid: i + 1 for i, (pid, _) in enumerate(adp_pairs)}
 
     # The other two of the three displayed ranks. The opportunity view only exists for matched
-    # offense; everyone else falls back to consensus so the column is never empty and the two
-    # ranks stay comparable over one population.
+    # veteran offense (`has_view`); everyone else falls back to consensus so the column is never
+    # empty and the two ranks stay comparable over one population. A view of zero or less is
+    # still a view: the worst one must rank last, not fall back to a consensus that ranks first.
     def _ranked(score: dict[str, float]) -> dict[str, int]:
         return {
             pid: i + 1
@@ -370,7 +374,7 @@ def build_board_from_lines(
 
     consensus_rank = _ranked({pid: m.consensus for pid, m in meta.items()})
     opp_rank = _ranked({
-        pid: (m.modeled if m.modeled > 0 else m.consensus) for pid, m in meta.items()
+        pid: (m.modeled + m.carried if m.has_view else m.consensus) for pid, m in meta.items()
     })
 
     # League-aware value metric (learned from the backtest): VORP for deep/scarce formats,

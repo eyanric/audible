@@ -15,6 +15,7 @@ observed opportunity so a rookie's number doesn't lurch the week the model flips
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from ..adapters.sleeper import POSITION_TO_BUCKET
@@ -24,9 +25,19 @@ _SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
 
 
 def normalize_name(name: str | None) -> str:
+    """A join key for a person's name: lower case, accents folded, suffixes and punctuation gone.
+
+    An accented letter is folded to its plain one (`José` -> `jose`), not deleted, so one man
+    spelled with and without the accent in two sources gets one key. A hyphen or apostrophe is
+    deleted, not spaced (`De-Von` and `DeVon` match). The ESPN pick bridge (`espn_ids`) keys on
+    this too.
+    """
     if not name:
         return ""
-    cleaned = re.sub(r"[^a-z\s]", "", name.lower())
+    folded = "".join(
+        ch for ch in unicodedata.normalize("NFKD", name) if not unicodedata.combining(ch)
+    )
+    cleaned = re.sub(r"[^a-z\s]", "", folded.lower())
     parts = [p for p in cleaned.split() if p not in _SUFFIXES]
     return " ".join(parts)
 

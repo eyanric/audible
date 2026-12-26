@@ -9,12 +9,15 @@ consensus projection because ffopportunity can't derive it. Both are surfaced se
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ..crosswalk import clean_id
 from ..scoring.engine import score_stat_line
 from .coverage import CARRIED_KEYS, MODELED_COMPONENTS
+
+log = logging.getLogger("audible.draft.opportunity")
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,13 +28,27 @@ class OpportunityXfp:
 
 
 def season_opportunity(seasons: list[int]) -> dict[str, OpportunityXfp]:
-    """Aggregate ff_opportunity weekly -> season expected components, keyed by gsis_id."""
+    """Aggregate ff_opportunity weekly -> season expected components, keyed by gsis_id.
+
+    A frame missing any of `MODELED_COMPONENTS` gives NO view at all ({}) and one warning that
+    names the columns. The modeled set is the audited one (see `coverage`); summing the rest
+    would score the absent column as zero for everyone, and a renamed upstream column would
+    turn every buy flag into a sell flag with nothing said.
+    """
     import polars as pl
 
     from ..adapters.nflverse import opportunity_frame
 
     df = opportunity_frame(seasons)
-    comp_cols = [c for c in MODELED_COMPONENTS if c in df.columns]
+    missing = [c for c in MODELED_COMPONENTS if c not in df.columns]
+    if missing:
+        log.warning(
+            "ff_opportunity frame has no %s column(s): no opportunity view is built "
+            "(a missing component would be scored as zero for every player)",
+            ", ".join(missing),
+        )
+        return {}
+    comp_cols = list(MODELED_COMPONENTS)
     # Keyed on the trimmed id, and BEFORE the sum: a row written " 00-0033873" and one written
     # "00-0033873" are one player's two games, not two players.
     df = df.with_columns(pl.col("player_id").cast(pl.String).str.strip_chars().alias("player_id"))
