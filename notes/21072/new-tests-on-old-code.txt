@@ -1,0 +1,79 @@
+=================================== FAILURES ===================================
+E   ConnectionError: name resolution failed
+/work/tests/test_snapshot.py:74: ConnectionError: name resolution failed
+E   AssertionError: assert None == 'empty answer (0 rows)'
+     +  where None = SnapshotResult(source='fake_source', path=PosixPath('2026-12-27.parquet'), rows=0, skipped=False, refused=None).refused
+/work/tests/test_snapshot.py:136: AssertionError: assert None == 'empty answer (0 rows)'
+E   TypeError: 'NoneType' object does not support item assignment
+/work/src/audible/snapshot.py:82: TypeError: 'NoneType' object does not support item assignment
+E   OSError: [Errno 28] No space left on device
+/work/tests/test_snapshot.py:102: OSError: [Errno 28] No space left on device
+E   OSError: [Errno 28] No space left on device
+/work/tests/test_snapshot.py:102: OSError: [Errno 28] No space left on device
+E   assert 0 == 2
+     +  where 0 = len([])
+/work/tests/test_snapshot.py:197: assert 0 == 2
+E   AssertionError: assert (not True)
+     +  where True = SnapshotResult(source='fake_source', path=PosixPath('2026-12-27.parquet'), rows=0, skipped=True, refused=None).skipped
+/work/tests/test_snapshot.py:222: AssertionError: assert (not True)
+E   AssertionError: assert (not True)
+     +  where True = SnapshotResult(source='fake_source', path=PosixPath('2026-12-27.parquet'), rows=0, skipped=True, refused=None).skipped
+/work/tests/test_snapshot.py:222: AssertionError: assert (not True)
+E   AssertionError: assert (not True)
+     +  where True = SnapshotResult(source='fake_source', path=PosixPath('2026-12-27.parquet'), rows=0, skipped=True, refused=None).skipped
+/work/tests/test_snapshot.py:222: AssertionError: assert (not True)
+E   AssertionError: assert (not True)
+     +  where True = SnapshotResult(source='fake_source', path=PosixPath('2026-12-27.parquet'), rows=0, skipped=True, refused=None).skipped
+/work/tests/test_snapshot.py:222: AssertionError: assert (not True)
+E   assert (0 == 3)
+     +  where 0 = len([])
+/work/tests/test_snapshot.py:237: assert (0 == 3)
+E   polars.exceptions.ComputeError: parquet: File out of specification: Unexpected struct field type 15
+/work/.venv/lib/python3.12/site-packages/polars/lazyframe/frame.py:2800: polars.exceptions.ComputeError: parquet: File out of specification: Unexpected struct field type 15
+E   FileNotFoundError: [Errno 2] No such file or directory: '2026-12-27.parquet.broken'
+/tools/current/python/cpython-3.12.3-linux-x86_64-gnu/lib/python3.12/pathlib.py:1013: FileNotFoundError: [Errno 2] No such file or directory: '2026-12-27.parquet.broken'
+E   AssertionError: assert None is not None
+     +  where None = SnapshotResult(source='fake_source', path=PosixPath('2026-12-27.parquet'), rows=0, skipped=True, refused=None).refused
+/work/tests/test_snapshot.py:279: AssertionError: assert None is not None
+E   AssertionError: assert None == 'empty answer (0 rows)'
+     +  where None = SnapshotResult(source='fake_source', path=PosixPath('2026-12-27.parquet'), rows=0, skipped=True, refused=None).refused
+/work/tests/test_snapshot.py:289: AssertionError: assert None == 'empty answer (0 rows)'
+E   AssertionError: assert (None is not None)
+     +  where None = SnapshotResult(source='fake_source', path=PosixPath('2026-12-27.parquet'), rows=0, skipped=True, refused=None).refused
+/work/tests/test_snapshot.py:305: AssertionError: assert (None is not None)
+E   AssertionError: assert (None is not None)
+     +  where None = SnapshotResult(source='fake_source', path=PosixPath('2026-12-27.parquet'), rows=0, skipped=True, refused=None).refused
+/work/tests/test_snapshot.py:321: AssertionError: assert (None is not None)
+E   json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 8 (char 7)
+/tools/current/python/cpython-3.12.3-linux-x86_64-gnu/lib/python3.12/json/decoder.py:353: json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 8 (char 7)
+E   IsADirectoryError: [Errno 21] Is a directory: 'a_folder.json'
+/tools/current/python/cpython-3.12.3-linux-x86_64-gnu/lib/python3.12/pathlib.py:1013: IsADirectoryError: [Errno 21] Is a directory: 'a_folder.json'
+E   json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 11 (char 10)
+/tools/current/python/cpython-3.12.3-linux-x86_64-gnu/lib/python3.12/json/decoder.py:353: json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 11 (char 10)
+E   json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 11 (char 10)
+/tools/current/python/cpython-3.12.3-linux-x86_64-gnu/lib/python3.12/json/decoder.py:353: json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 11 (char 10)
+E   json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 16 (char 15)
+/tools/current/python/cpython-3.12.3-linux-x86_64-gnu/lib/python3.12/json/decoder.py:353: json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 16 (char 15)
+=========================== short test summary info ============================
+FAILED tests/test_snapshot.py::test_a_source_that_raises_is_refused_and_the_next_one_is_still_asked
+FAILED tests/test_snapshot.py::test_a_source_with_no_rows_is_refused_and_writes_no_file
+FAILED tests/test_snapshot.py::test_rows_that_cannot_be_stamped_are_refused_not_raised
+FAILED tests/test_snapshot.py::test_a_failed_write_leaves_no_file_and_no_temporary_file
+FAILED tests/test_snapshot.py::test_a_failed_write_leaves_an_earlier_file_untouched[True]
+FAILED tests/test_snapshot.py::test_the_temporary_file_is_unique_in_the_same_folder_and_not_a_parquet
+FAILED tests/test_snapshot.py::test_a_broken_file_under_todays_name_is_set_aside_and_replaced[garbage]
+FAILED tests/test_snapshot.py::test_a_broken_file_under_todays_name_is_set_aside_and_replaced[empty file]
+FAILED tests/test_snapshot.py::test_a_broken_file_under_todays_name_is_set_aside_and_replaced[cut off]
+FAILED tests/test_snapshot.py::test_a_broken_file_under_todays_name_is_set_aside_and_replaced[zero rows]
+FAILED tests/test_snapshot.py::test_a_second_broken_file_gets_a_number - asse...
+FAILED tests/test_snapshot.py::test_a_whole_read_is_needed_to_count_as_captured
+FAILED tests/test_snapshot.py::test_a_broken_file_is_set_aside_also_with_force
+FAILED tests/test_snapshot.py::test_a_broken_file_is_not_set_aside_when_the_new_write_fails
+FAILED tests/test_snapshot.py::test_a_source_that_answers_nothing_does_not_set_a_broken_file_aside
+FAILED tests/test_snapshot.py::test_an_unreadable_existing_file_is_refused_and_left_alone
+FAILED tests/test_snapshot.py::test_a_missing_polars_is_refused_and_leaves_the_file_alone
+FAILED tests/test_datacache.py::test_a_cut_off_json_file_is_absent_and_named_in_one_warning
+FAILED tests/test_datacache.py::test_an_unreadable_json_file_is_absent_too - ...
+FAILED tests/test_datacache.py::test_a_cut_off_catalog_is_fetched_again_when_the_network_is_up
+FAILED tests/test_datacache.py::test_a_cut_off_catalog_with_no_network_raises_the_network_error
+FAILED tests/test_datacache.py::test_cut_off_projections_are_fetched_again - ...
