@@ -51,13 +51,27 @@ class JsonCache:
             return None
         return max(0.0, time.time() - path.stat().st_mtime)
 
+    def _read(self, key: str) -> Any | None:
+        """The parsed file, or None if it cannot be read or is not valid JSON.
+
+        A cut-off file (an interrupted copy of the cache folder, a bad disk) is absent as
+        far as callers go: they fetch again or raise their own, clearer error -- the same
+        rule as :meth:`FrameCache.get`.
+        """
+        path = self._path(key)
+        try:
+            with path.open(encoding="utf-8") as fh:
+                return json.load(fh)
+        except (ValueError, OSError) as exc:  # a JSON or a UTF-8 decode error is a ValueError
+            log.warning("unreadable cached JSON %s (%s); treating it as absent", path, exc)
+            return None
+
     def get(self, key: str, max_age_s: float) -> Any | None:
         """The cached value if present and younger than *max_age_s*, else None."""
         age = self.age_s(key)
         if age is None or age > max_age_s:
             return None
-        with self._path(key).open(encoding="utf-8") as fh:
-            return json.load(fh)
+        return self._read(key)
 
     def get_stale(self, key: str) -> Any | None:
         """The cached value at ANY age, or None if it was never written.
@@ -67,8 +81,7 @@ class JsonCache:
         """
         if not self._path(key).exists():
             return None
-        with self._path(key).open(encoding="utf-8") as fh:
-            return json.load(fh)
+        return self._read(key)
 
     def set(self, key: str, value: Any) -> None:
         tmp = self._path(key).with_suffix(".tmp")

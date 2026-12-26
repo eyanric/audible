@@ -738,12 +738,28 @@ def test_the_snapshot_puts_both_refresh_switches_back(
 def test_the_snapshot_puts_the_switches_back_when_a_source_raises(
     world: World, archive: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """holds today (the switches were never turned on); after the fix it is the `finally`."""
+    """A source that raises is reported as NOT WRITTEN (exit 1); the `finally` still runs."""
     world.fail.add("load_ff_rankings")
-    with pytest.raises(ConnectionError):
-        _snapshot(capsys, "2026-08-20", ["rankings"])
+    rc, out = _snapshot(capsys, "2026-08-20", ["rankings"])
+    assert rc == 1
+    assert "fantasypros_rankings" in out and "NOT WRITTEN" in out and "ConnectionError" in out
+    assert not _written(archive, "fantasypros_rankings", "2026-08-20")
     assert nflverse._REFRESH is False
     assert sleeper.PROJECTIONS_REFRESH is False
+
+
+def test_a_source_that_raises_does_not_stop_the_other_and_is_reported(
+    world: World, archive: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Review 21046 finding 4: no stored copy and the fetch fails -> the rankings still land."""
+    world.fail.add("projections_WR")
+    rc, out = _snapshot(capsys, "2026-08-27", ["sleeper", "rankings"])
+    assert rc == 1
+    line = next(ln for ln in out.splitlines() if ln.startswith("  sleeper_projections"))
+    assert "NOT WRITTEN" in line and "ConnectionError" in line
+    assert not _written(archive, "sleeper_projections", "2026-08-27")
+    assert _written(archive, "fantasypros_rankings", "2026-08-27")
+    assert sleeper.PROJECTIONS_REFRESH is False and nflverse._REFRESH is False
 
 
 def test_rankings_answered_from_a_stored_copy_are_not_archived(

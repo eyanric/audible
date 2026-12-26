@@ -3,7 +3,9 @@
 You can never backtest rankings you didn't save. This captures dated, source-tagged
 parquet of the consensus projections/rankings so that a season from now there's a real
 historical baseline for the honesty gate. Append-only: a past date's file is never
-overwritten (re-running today is idempotent unless ``force``).
+overwritten (re-running today is idempotent unless ``force``). A capture is written to a
+temporary file and moved into place, so a failed write leaves nothing under the day's name;
+a file there that does not read whole, or holds no rows, is set aside as ``.broken``.
 
 A source that could only be answered from a stored copy (the network failed) or came back
 empty is not archived for that date: a file of last year's rankings under this week's name is
@@ -16,6 +18,8 @@ Requires the nflverse extra (parquet + FantasyPros rankings): ``uv sync --extra 
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -55,11 +59,55 @@ class SnapshotResult:
     refused: str | None = None
 
 
-def _write_parquet(rows: list[dict[str, Any]], path: Path) -> None:
+def _write_parquet(rows: list[dict[str, Any]], path: Path) -> Path:
+    """Write *rows* to a new temporary file beside *path* and return its path.
+
+    Never to *path* itself: a write that dies half way (a full volume) would leave a broken
+    file under the day's name, and the next run would take it for the capture. The name is
+    unique to this run and does not end in ``.parquet``, so nothing that globs the archive
+    can read a half-written file as a capture.
+    """
     import polars as pl
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    pl.DataFrame(rows).write_parquet(path)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}.", suffix=".tmp")
+    os.close(fd)
+    tmp = Path(name)
+    try:
+        pl.DataFrame(rows).write_parquet(tmp)
+        with tmp.open("rb") as fh:
+            os.fsync(fh.fileno())
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return tmp
+
+
+def _is_broken(path: Path) -> bool:
+    """True if the file under a capture's name is not a capture: it does not read whole, or
+    holds no rows.
+
+    Only a polars error or 0 rows is a verdict. Anything else (no polars, an ``OSError``
+    on the way) says nothing about the file, so it propagates and the caller refuses the
+    source and leaves the file alone.
+    """
+    import polars as pl
+
+    try:
+        return pl.read_parquet(path).height == 0
+    except pl.exceptions.PolarsError:
+        return True
+
+
+def _set_aside(path: Path) -> Path:
+    """Rename a broken file to ``<name>.broken`` (``.broken.2``, ... if taken); never delete."""
+    target = path.with_name(path.name + ".broken")
+    n = 2
+    while target.exists():
+        target = path.with_name(f"{path.name}.broken.{n}")
+        n += 1
+    path.rename(target)
+    return target
 
 
 def capture(
@@ -69,20 +117,46 @@ def capture(
     out_dir: Path = SNAPSHOTS_DIR,
     force: bool = False,
 ) -> SnapshotResult:
-    """Capture *source* to ``out_dir/{source}/{date}.parquet`` (append-only)."""
+    """Capture *source* to ``out_dir/{source}/{date}.parquet`` (append-only).
+
+    Any ``Exception`` from the source or the write is a refused result carrying the error's
+    type and message, so :func:`run` always asks every source: the weekly rankings exist only
+    that week, and one source failing must not cost the other. ``KeyboardInterrupt`` and
+    ``SystemExit`` still end the run.
+    """
     stamp = date or today_utc()
     path = out_dir / source.name / f"{stamp}.parquet"
-    if path.exists() and not force:
-        return SnapshotResult(source.name, path, 0, skipped=True)
+
+    def refused(reason: str) -> SnapshotResult:
+        return SnapshotResult(source.name, path, 0, skipped=False, refused=reason)
+
     try:
+        broken = False
+        if path.exists():
+            broken = _is_broken(path)
+            if not broken and not force:
+                return SnapshotResult(source.name, path, 0, skipped=True)
         rows = source.rows()
+        if not rows:
+            return refused("empty answer (0 rows)")
+        for row in rows:
+            row["captured_date"] = stamp
+            row["source"] = source.name
+        tmp = _write_parquet(rows, path)
+        try:
+            if broken:
+                # Only now, with the new capture complete: if the write had failed the
+                # broken file would be the only evidence of what happened.
+                _set_aside(path)
+            os.replace(tmp, path)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        return SnapshotResult(source.name, path, len(rows), skipped=False)
     except SourceNotCaptured as exc:
-        return SnapshotResult(source.name, path, 0, skipped=False, refused=str(exc))
-    for row in rows:
-        row["captured_date"] = stamp
-        row["source"] = source.name
-    _write_parquet(rows, path)
-    return SnapshotResult(source.name, path, len(rows), skipped=False)
+        return refused(str(exc))
+    except Exception as exc:  # noqa: BLE001 -- one source failing must not stop the others
+        return refused(f"{type(exc).__name__}: {exc}")
 
 
 def run(
