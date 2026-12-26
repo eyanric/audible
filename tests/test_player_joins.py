@@ -205,8 +205,15 @@ def test_f6_a_padded_catalog_id_reaches_the_opportunity_overlay() -> None:
 
 
 def test_f6_the_opportunity_table_is_keyed_without_blanks(fake: Any) -> None:
-    frame = pl.DataFrame({"player_id": [" 00-0000001", "00-0000001 "], "season": [2025, 2025],
-                          "rec_yards_gained_exp": [100.0, 50.0]})
+    from audible.draft.coverage import MODELED_COMPONENTS
+
+    # every modeled component is present (a frame without one gives no view at all), the
+    # others are 0.0
+    frame = pl.DataFrame({
+        "player_id": [" 00-0000001", "00-0000001 "], "season": [2025, 2025],
+        **{c: ([100.0, 50.0] if c == "rec_yards_gained_exp" else [0.0, 0.0])
+           for c in MODELED_COMPONENTS},
+    })
     fake(load_ff_opportunity=lambda seasons, stat_type: frame)
     out = season_opportunity([2025])
     assert list(out) == ["00-0000001"] and out["00-0000001"].gsis_id == "00-0000001"
