@@ -26,6 +26,11 @@ BEST_AVAILABLE_LIMIT = 60
 # from it would report that 2 linebackers exist when 1,136 do. Every rosterable position also
 # contributes its own depth, so filtering never sees a pre-truncated pool.
 PER_POSITION_DEPTH = 30
+# ...and neither cut knows what the ROOM does. A room that picks by market rank takes players
+# our order puts at rank 220-330 (ADP 90-110 in a 128-pick draft); a pick the page was never
+# sent can be neither drawn nor searched (review 2026-12-25, F3). So every available player
+# the market prices inside this draft, plus this many rounds of slack, is served too.
+MARKET_EXTRA_ROUNDS = 2
 RECENT_PICKS_LIMIT = 12
 RUN_WINDOW = 10
 
@@ -135,6 +140,30 @@ def _served_pool(service: CockpitService, view: LiveView) -> list[Candidate]:
     return [c for c in view.ranked if c.entry.player_id in keep]
 
 
+def _market_cutoff(service: CockpitService) -> float:
+    """The last ADP the room can plausibly reach in this draft, plus MARKET_EXTRA_ROUNDS rounds."""
+    config = service.config
+    rounds = service.session.rounds or (len(config.starting_slots) + config.replacement_bench_slots)
+    return float(config.num_teams * (rounds + MARKET_EXTRA_ROUNDS))
+
+
+def _market_only_ids(
+    service: CockpitService, view: LiveView, served: set[str]
+) -> set[str]:
+    """Available players the market prices inside this draft that `_served_pool` leaves out.
+
+    Kept apart from `_served_pool` on purpose: sim/seat.py calls that one, and the seat's
+    choices must not move because the page learned to draw more rows. A player with no ADP is
+    not added (the market is not drafting him); he is served only if the value cut keeps him.
+    """
+    cutoff = _market_cutoff(service)
+    return {
+        c.entry.player_id for c in view.ranked
+        if c.entry.adp is not None and c.entry.adp <= cutoff
+        and c.entry.player_id not in served
+    }
+
+
 def _teams(service: CockpitService) -> list[dict[str, Any]]:
     """Every team's picks so far, by draft slot.
 
@@ -173,6 +202,19 @@ def _roster_slots(view: LiveView) -> list[dict[str, Any]]:
             row["filled"] += 1
             row["players"].append({"name": entry.name, "position": entry.position})
     return list(grouped.values())
+
+
+def _roster_bench(service: CockpitService, view: LiveView) -> list[dict[str, Any]]:
+    """My picks that fill no starting slot, in pick order (review 2026-12-25, F6).
+
+    `_my_entries` is every pick of mine in pick order, bench included; the slots say who is
+    placed. The rest is the bench, with the same few fields a filled slot has.
+    """
+    placed = {entry.player_id for _, entry in view.roster_slots if entry is not None}
+    return [
+        {"name": entry.name, "position": entry.position}
+        for entry in _my_entries(service, view) if entry.player_id not in placed
+    ]
 
 
 def _recent_picks(service: CockpitService) -> list[dict[str, Any]]:
@@ -707,6 +749,7 @@ def build_state(service: CockpitService) -> dict[str, Any]:
         "slots": _roster_slots(view),
         "unfilled": list(view.unfilled),
         "starters_complete": view.starters_complete,
+        "bench": _roster_bench(service, view),
     }
     gaps = _espn_gaps(service)
     usage = getattr(service, "usage", None)
@@ -723,10 +766,17 @@ def build_state(service: CockpitService) -> dict[str, Any]:
     # every row and a bye term that priced nothing, which is a green that means nothing.
     byes = served_byes(service)
     base["grab_now"] = [_player(c, gaps=gaps, byes=byes, usage=usage) for c in grab]
-    base["best_available"] = [
-        _player(c, gaps=gaps, byes=byes, usage=usage)
-        for c in _served_pool(service, view)
-    ]
+    # Value order, nobody twice: the value cut and the market's extra rows share one pass over
+    # `view.ranked`, and a row that is only there for the market says so.
+    served = {c.entry.player_id for c in _served_pool(service, view)}
+    market_only = _market_only_ids(service, view, served)
+    keep = served | market_only
+    base["best_available"] = []
+    for c in view.ranked:
+        if c.entry.player_id in keep:
+            row = _player(c, gaps=gaps, byes=byes, usage=usage)
+            row["market_only"] = c.entry.player_id in market_only
+            base["best_available"].append(row)
     _score_rows(service, view, base["best_available"], byes)
     base["bye_collisions"] = _bye_collisions(service, byes)
     base["usage_degraded"] = list(usage.missing_sources) if usage else []
@@ -874,7 +924,10 @@ def _the_call(service: CockpitService, view: LiveView, base: dict[str, Any]) -> 
 
     try:
         entries = service.board.entries if service.board else []
-        available = [e for e in entries if e.player_id not in service.session.taken_ids()]
+        # Once: it builds a set from every pick, and asking per board entry made this the
+        # slowest line of the whole state.
+        taken = service.session.taken_ids()
+        available = [e for e in entries if e.player_id not in taken]
         # These rows are rebuilt by hand from `best_available`, so every field not named is
         # silently dropped. `vorp`, `grab_now`, `fills_need` and `effective_score` are what
         # `recommend` filters and orders on; losing one makes the page disagree with it.
@@ -888,7 +941,10 @@ def _the_call(service: CockpitService, view: LiveView, base: dict[str, Any]) -> 
              "marginal_start_factor": p.get("marginal_start_factor"),
              "bye_conflict_penalty": p.get("bye_conflict_penalty"),
              "bye_week": p.get("bye")}
-            for p in candidate_pool(base["best_available"], base["clock"]["slack_picks"])
+            for p in candidate_pool(
+                [r for r in base["best_available"] if not r.get("market_only")],
+                base["clock"]["slack_picks"],
+            )
         ]
         return the_call(
             rows,
