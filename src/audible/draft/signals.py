@@ -14,9 +14,13 @@ All adjustments are bounded and surfaced; nothing here silently swings a project
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
+from typing import Any
 
 from ..crosswalk import clean_id
+
+log = logging.getLogger("audible.draft.signals")
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +34,28 @@ class TrajInfo:
     factor: float  # bounded recent/season ratio applied to modeled xFP
     recent_mean: float
     season_mean: float
+
+
+def _regular_season(ps: Any, where: str) -> Any:
+    """The regular-season rows of a weekly player_stats frame.
+
+    Playoff games are a different sample: a rested starter or a blowout game script in
+    January is not a fall in role, and a team that played three more games is not a team with
+    more plays to share. A frame without a ``season_type`` column cannot be told apart and is
+    used whole. A frame WITH the column and no ``REG`` row has nothing to read: one warning
+    says so, and the result is empty.
+    """
+    import polars as pl
+
+    if "season_type" not in ps.columns:
+        return ps
+    reg = ps.filter(pl.col("season_type").cast(pl.String).str.strip_chars() == "REG")
+    if reg.height == 0:
+        log.warning(
+            "%s: the player_stats frame has a season_type column and no REG row, so there "
+            "is no regular-season usage to read", where,
+        )
+    return reg
 
 
 def _roster_teams(season: int) -> tuple[dict[str, str], set[str]]:
@@ -83,12 +109,13 @@ def team_vacated_shares(prev_season: int, cur_season: int) -> dict[str, VacatedS
 
     A player whose current team the roster file cannot say (two teams in his latest week) is
     left out of the sums: neither gone nor staying. Team totals still count his plays.
+    Regular-season plays only, in the totals and in the shares (see `_regular_season`).
     """
     import polars as pl
 
     from ..adapters.nflverse import player_stats_frame
 
-    ps = player_stats_frame([prev_season]).with_columns(
+    ps = _regular_season(player_stats_frame([prev_season]), "team_vacated_shares").with_columns(
         pl.col("player_id").cast(pl.String).str.strip_chars().alias("player_id")
     )
     player_team = ps.group_by(["player_id", "team"]).agg(
@@ -131,12 +158,15 @@ def team_vacated_shares(prev_season: int, cur_season: int) -> dict[str, VacatedS
 def trajectory_factors(
     season: int, recent_games: int = 6, bound: float = 0.20
 ) -> dict[str, TrajInfo]:
-    """gsis_id -> bounded recent/season usage ratio (targets+carries) and the raw means."""
+    """gsis_id -> bounded recent/season usage ratio (targets+carries) and the raw means.
+
+    Regular-season games only (see `_regular_season`).
+    """
     import polars as pl
 
     from ..adapters.nflverse import player_stats_frame
 
-    ps = player_stats_frame([season]).with_columns(
+    ps = _regular_season(player_stats_frame([season]), "trajectory_factors").with_columns(
         (pl.col("targets").fill_null(0) + pl.col("carries").fill_null(0)).alias("opp"),
         pl.col("player_id").cast(pl.String).str.strip_chars().alias("player_id"),
     )
