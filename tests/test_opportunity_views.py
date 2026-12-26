@@ -184,7 +184,8 @@ def _injured_board(extra: list[RawPlayerLine], extra_gsis: dict[str, str],
     lines += [_wr("zeroA", 40), _wr("zeroB", 41, stats={"fum_lost": 8.0}), _wr("zeroC", 42)]
     gsis |= {"zeroA": "00-zeroA", "zeroB": "00-zeroB", "zeroC": "00-zeroC"}
     for pid, v in (("zeroA", 0.0), ("zeroB", 0.0), ("zeroC", 0.001)):
-        rows += [_opp_row(f"00-{pid}", w, **{c: v for c in MODELED_COMPONENTS}) for w in range(1, 6)]
+        comps = {c: v for c in MODELED_COMPONENTS}
+        rows += [_opp_row(f"00-{pid}", w, **comps) for w in range(1, 6)]
     lines += extra
     gsis |= extra_gsis
     rows += extra_rows
