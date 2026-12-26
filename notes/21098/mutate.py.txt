@@ -1,0 +1,99 @@
+"""Make each of the 34 breaks in a copy under /tmp, run the gap's test, put the line back."""
+import hashlib, json, os, re, shutil, subprocess, sys, xml.etree.ElementTree as ET
+from pathlib import Path
+
+COPY = Path("/tmp/mut/w1")
+PY = "/work/.venv/bin/python"
+G = json.loads(Path("/tmp/gaps/gaps.json").read_text())
+
+def hunks(diff):
+    out, old, new = [], [], []
+    for ln in diff.splitlines():
+        if ln.startswith("-"):
+            if new:
+                out.append((old, new)); old, new = [], []
+            old.append(ln[1:])
+        elif ln.startswith("+"):
+            new.append(ln[1:])
+    out.append((old, new))
+    return out
+
+def apply(text, diff):
+    lines = text.split("\n")
+    for old, new in hunks(diff):
+        so = [o.strip() for o in old]
+        hits = [i for i in range(len(lines) - len(so) + 1)
+                if [l.strip() for l in lines[i:i + len(so)]] == so]
+        if not hits and len(so) == 1 and len(new) == 1:  # the fragment is the tail of a line
+            sub = [i for i, l in enumerate(lines) if so[0] in l]
+            assert len(sub) == 1, (old, len(sub))
+            lines[sub[0]] = lines[sub[0]].replace(so[0], new[0].strip())
+            continue
+        assert len(hits) == 1, (old, len(hits))
+        i = hits[0]
+        indent = [re.match(r"\s*", lines[i + j]).group(0) for j in range(len(so))]
+        rep = [(indent[min(j, len(indent) - 1)] + n.lstrip()) for j, n in enumerate(new)]
+        if not rep:  # a deleted line: keep the block valid
+            rep = [indent[0] + "pass"]
+        lines[i:i + len(so)] = rep
+    return "\n".join(lines)
+
+def test_ids(k):
+    names = re.findall(r"^def (test_\w+)", G[k]["test"], re.M)
+    return [n.replace("test_gap_", "test_") for n in names]
+
+def which_file(k):
+    src = G[k]["file"]
+    return ("test_gaps_claims.py" if Path(src).name in
+            {"waiver_service.py", "waiver_run.py", "waivers.py", "waiver_card.py", "cli.py"}
+            else "test_gaps_advice.py")
+
+def run(k):
+    fn = which_file(k)
+    ids = [f"tests/autopilot/{fn}::{n}" for n in test_ids(k)]
+    xml = COPY / "junit.xml"
+    env = dict(os.environ, PYTHONPATH=str(COPY / "src"), PYTHONDONTWRITEBYTECODE="1",
+               AUDIBLE_UI_REQUIRED="0")
+    p = subprocess.Popen([PY, "-m", "pytest", "-p", "no:cacheprovider", "-q", "-x",
+                          f"--junitxml={xml}", "--tb=short", *ids], cwd=COPY, env=env,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         start_new_session=True)
+    try:
+        out, _ = p.communicate(timeout=240)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, 15)  # by the saved id of the process group we started
+        out, _ = p.communicate()
+        return "TIMEOUT", out
+    root = ET.parse(xml).getroot()
+    cases = list(root.iter("testcase"))
+    kinds = []
+    for c in cases:
+        for tag in ("failure", "error"):
+            e = c.find(tag)
+            if e is not None:
+                kinds.append((tag, e.get("message", "")[:160]))
+    return (p.returncode, kinds, len(cases)), out
+
+def main(keys):
+    res = {}
+    for k in keys:
+        rel = G[k]["file"]
+        path = COPY / rel
+        orig = path.read_text()
+        h = hashlib.sha256(orig.encode()).hexdigest()
+        path.write_text(apply(orig, G[k]["diff"]))
+        try:
+            r, out = run(k)
+        finally:
+            path.write_text(orig)
+            for d in COPY.rglob("__pycache__"):
+                shutil.rmtree(d, ignore_errors=True)
+        assert hashlib.sha256(path.read_text().encode()).hexdigest() == h
+        res[k] = r
+        print(k, G[k]["brk"], r, flush=True)
+        if not (isinstance(r, tuple) and r[0] == 1):
+            print(out[-1500:], flush=True)
+    Path("/tmp/gaps/mutate_result.json").write_text(json.dumps({k: str(v) for k, v in res.items()}, indent=1))
+
+if __name__ == "__main__":
+    main(sys.argv[1:] or list(G))

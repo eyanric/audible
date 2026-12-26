@@ -1,0 +1,17 @@
+import random, subprocess, sys, os
+env = dict(os.environ, AUDIBLE_UI_REQUIRED="0", PYTHONDONTWRITEBYTECODE="1")
+files = ["tests/autopilot/test_gaps_claims.py", "tests/autopilot/test_gaps_advice.py"]
+col = subprocess.run(["/work/.venv/bin/python", "-m", "pytest", "-p", "no:cacheprovider", "-o", "addopts=", "-m", "not slow", "--collect-only", "-q", *files],
+                     cwd="/work", env=env, capture_output=True, text=True).stdout
+ids = [l for l in col.splitlines() if "::" in l]
+print(len(ids), "tests")
+bad = 0
+for seed in range(1, 6):
+    order = ids[:]
+    random.Random(seed).shuffle(order)
+    r = subprocess.run(["/work/.venv/bin/python", "-m", "pytest", "-p", "no:cacheprovider", "-o", "addopts=", "-m", "not slow", "-q", *order],
+                       cwd="/work", env=env, capture_output=True, text=True)
+    ran = [l for l in r.stdout.splitlines() if "passed" in l or "failed" in l]
+    print("seed", seed, "exit", r.returncode, ran[-1:] , "first:", order[0].split("::")[1])
+    bad += r.returncode != 0
+sys.exit(bad)
